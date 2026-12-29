@@ -19,8 +19,8 @@ Node は同じ定義、入力、実行状態、試行結果に対して同じ規
 ## Node の実行
 
 1. [合流条件](execution.md)が成立したら入力を解決し、検証する。
-2. Action を呼び出す。失敗したら [Retry Policy](error-handling.md) に従って再試行を判断する。
-3. 出力を検証し、Node Run の結果を確定する。試行ごとの履歴も残す。
-4. [Edge](edge.md) の遷移条件を評価する。
+2. Action を呼び出す。出力が返ったら検証し、不一致は `validation` エラーとして扱う。
+3. 試行結果を記録する。失敗した場合は [Retry Policy](error-handling.md) に従って再試行を判断する。再試行する場合は手順 2 に戻る。
+4. Node Run の結果を確定し、[Edge](edge.md) の遷移条件を評価する。
 
 子 Graph の失敗は呼び出し元 Node の失敗になる。Human による明示的な却下は応答の取得に成功しているため、例えば `approved: false` を返す。承認の有無は Edge の条件で判定する。
