@@ -1,20 +1,20 @@
 # Graph
 
-Graph は、一連の作業を Node と Edge で表した有向グラフである。開始 Node を明示し、条件分岐、並列処理、循環を許容する。終了専用の Node は必要ない。[終了と成否](execution.md)は実行状態から判定する。
+A Graph is a directed graph of Nodes and Edges that represents a sequence of tasks. It has an explicit start Node and supports conditional branches, parallel execution, and loops. No dedicated end Node is required. Execution state determines [when the Graph ends and whether it succeeds](execution.md).
 
-## Graph を組み合わせる
+## Composing Graphs
 
-Node の Action に Graph を指定して、処理を入れ子にできる。ルートと子の Graph は同じ入出力の規則に従う。
+To nest tasks, specify a Graph as a Node’s Action. Root and child Graphs follow the same input and output rules.
 
-| 形式 | 定義の置き場所 | 利用例 |
+| Form | Where the definition lives | Example |
 | --- | --- | --- |
-| Inline Graph | 呼び出し元に埋め込む | ある記事だけに必要な校正手順 |
-| Shared Graph | 独立して管理し、呼び出し元から参照する | 記事作成と動画制作で共有するリサーチ手順 |
+| Inline Graph | Embedded in the caller | Proofreading steps specific to one article |
+| Shared Graph | Managed separately and referenced by the caller | Research steps shared by article writing and video production |
 
-両者とも明示的な [Input / Output](data.md) を持つ。親は子の内部 Node を直接参照できず、子も親の Node を直接参照できない。[Workspace の継承](workspace.md)と、Node の入出力を参照できる範囲は別に扱う。
+Both forms declare [inputs and outputs](data.md) explicitly. Neither parent nor child can refer directly to the other’s internal Nodes. [Workspace inheritance](workspace.md) is independent of the scope of references to Node inputs and outputs.
 
-## Shared Graph のバージョン
+## Shared Graph versions
 
-参照する Node ごとにバージョンを指定する。既定は特定のバージョンへの固定で、明示的に `latest` を選ぶと実行開始時の最新版を使う。
+Each Node that references a Shared Graph specifies a version. By default, the Node pins a specific version. Explicitly selecting `latest` resolves to the newest version available when the run starts.
 
-例えば、記事作成が v1 を固定参照し、動画制作が最新版を参照しているとする。v2 の公開後に開始する実行では、記事作成は v1、動画制作は v2 を使う。すでに開始した実行では、ループで再び呼び出す場合も中断から再開する場合もバージョンは変わらない。
+Suppose article writing pins v1 and video production uses the latest version. For runs that start after the release of v2, article writing uses v1 and video production uses v2. Runs already in progress keep their original versions, even when a loop calls the Graph again or a run resumes after an interruption.

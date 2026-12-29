@@ -1,8 +1,8 @@
-# 入出力
+# Inputs and outputs
 
-Graph の入力と出力、Node が扱う入出力の型と制約は JSON Schema で定義する。入力は処理の開始前、出力は処理の結果を渡す前に検証する。型や必須項目の不一致は検証エラーとして扱う。
+JSON Schema defines the types and constraints for Graph and Node inputs and outputs. Validate inputs before processing starts and outputs before passing results on. Treat type mismatches and missing required fields as validation errors.
 
-## 例：記事のテーマを受け取る入力スキーマ
+## Example input schema for an article topic
 
 ```json
 {
@@ -14,12 +14,12 @@ Graph の入力と出力、Node が扱う入出力の型と制約は JSON Schema
 }
 ```
 
-## 参照の範囲
+## Reference scope
 
-- Node の入力には、所属する Graph の入力や、同一 Graph Run 内で実行済みの Node の出力を指定できる。
-- Graph の出力は内部の結果から明示的に公開する。親から子へは Graph の入力を通じて渡す。
-- 大きなファイルは [Artifact 参照](artifact.md)として渡す。認証情報などの Secret は定義に値を埋め込まず、参照で指定する。
+- A Node can take inputs from its Graph’s inputs and from the outputs of Nodes that have already run in the same Graph Run.
+- A Graph explicitly exposes selected internal results as outputs. A parent passes data to a child through the child Graph’s inputs.
+- Pass large files as [Artifact references](artifact.md). Use references for Secrets such as credentials and keep their values out of definitions.
 
-例えば、仕様作成 → 実装 → レビューの順に実行するとき、レビューは仕様作成と実装の両方の出力を参照できる。仕様作成からレビューへの追加の Edge は不要である。
+For example, if specification, implementation, and review run in that order, review can read the outputs of both specification and implementation. No extra Edge from specification to review is necessary.
 
-参照を書いても実行順は変わらない。必要な値が利用可能かを検証する。特に Any の直後には、まだ到達していない経路の出力を前提にできない。循環や並列処理で同じ Node に複数の実行結果がある場合の指定構文は、定義形式の詳細設計で扱う。
+References do not change execution order. Check that the required values are available. In particular, immediately after an Any join, outputs from paths that have yet to arrive may be unavailable. The detailed design of the definition format will specify how to select among multiple results for the same Node in loops or parallel execution.

@@ -1,27 +1,27 @@
 # Workspace
 
-Workspace はファイルを編集できる作業領域である。Workflow Run ごとにルート Workspace を用意する。Node は所属する Graph の作業領域を使用する。
+A Workspace is an area where tasks can edit files. Each Workflow Run gets a root Workspace. Nodes use the Workspace of their Graph.
 
-## Graph の境界
+## Graph boundaries
 
-子 Graph は既定で呼び出し元の Workspace を継承する。例えばコード生成とテストを直列に実行すれば、テストは生成直後のファイルを読める。親のファイルに影響を与えたくない処理には、子 Graph 専用の独立した Workspace を指定できる。
+By default, a child Graph inherits the caller’s Workspace. For example, when code generation and testing run in sequence, the tests can read the newly generated files. To protect the parent’s files from changes, give the child Graph its own isolated Workspace.
 
-## 分岐時の自動分離
+## Automatic isolation at a fork
 
-分離の基準は、遷移条件を満たした Edge の数である。定義上の Edge 数や、実際に同時実行できる処理数には依存しない。
+The number of Edges that meet their transition criteria determines isolation. Neither the total number of Edges in the definition nor the concurrency limit affects this decision.
 
-| 成立数 | 動作 |
+| Matching Edges | Behavior |
 | --- | --- |
-| 0 | その経路からの遷移は終了する |
-| 1 | 現在の Workspace を引き継ぐ |
-| 2 以上 | 分岐時点のスナップショットから経路ごとに独立した Workspace を作る |
+| 0 | Transitions end on this path |
+| 1 | Keep the current Workspace |
+| 2 or more | Create an independent Workspace for each path from a snapshot taken at the fork |
 
 ```text
-実装 [W1]
-├── コードレビュー [W2] ──┐
-└── 文書の確認     [W3] ──┴── 集約 [W1]
+Implement [W1]
+├── Review code         [W2] ──┐
+└── Check documentation [W3] ──┴── Summarize results [W1]
 ```
 
-[合流先](execution.md)では、指定した分岐元の Workspace に戻る。ネストした分岐では、内側の合流で内側の分岐元に戻る。経路の変更は自動マージしない。例えば W2 のレポートが必要なら、W2 で [Artifact](artifact.md) を作成し、集約 Node がその参照から W1 に取り込む。
+At a [join](execution.md), execution returns to the Workspace of the designated fork. With nested forks, the inner join returns to the inner fork’s Workspace. Changes from separate paths never merge automatically. For example, to use a report from W2, create an [Artifact](artifact.md) in W2 and have the summary Node import it into W1 using its reference.
 
-分離が保証するのは作業領域内の変更に限られる。外部 API への書き込みは分離されない。
+Isolation covers only changes within the Workspace. Writes to external APIs remain visible outside it.

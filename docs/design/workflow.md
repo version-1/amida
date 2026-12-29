@@ -1,18 +1,18 @@
 # Workflow
 
-Workflow は、名前、説明、実行設定と、必ず 1 つのルート [Graph](graph.md) を持つ。ルート Graph の入力と出力がそのまま Workflow の公開インターフェースになる。
+A Workflow has a name, a description, execution settings, and exactly one root [Graph](graph.md). The inputs and outputs of the root Graph form the public interface of the Workflow.
 
-例えば、記事作成のルート Graph が「テーマ」を受け取り「記事の Artifact 参照」を返すなら、Workflow の利用者にも同じ入出力を公開する。形式の変換が必要な場合は Graph 内に変換用の Node を置く。
+For example, if the root Graph for writing an article takes a topic and returns an Artifact reference to the article, users of the Workflow see those same inputs and outputs. For format conversions, add a conversion Node inside the Graph.
 
-## 実行の流れ
+## Execution steps
 
-1. YAML または JSON で表した定義を読み込み、参照する Graph のバージョンを確定する。
-2. [入力を検証](data.md)し、Workflow Run ごとにルート Workspace を用意する。
-3. ルート Graph の開始 Node から実行する。並列実行数の上限と、Workflow 全体のタイムアウトを設定できる。
-4. ルート Graph が終了したら、その成否と出力を Workflow の結果として扱う。
+1. Load the YAML or JSON definition and resolve the versions of all referenced Graphs.
+2. [Validate the inputs](data.md) and create a root Workspace for each Workflow Run.
+3. Run the root Graph from its start Node. You can limit concurrency and set a timeout for the entire Workflow.
+4. When the root Graph finishes, use its success or failure status and outputs as the Workflow result.
 
-## 中断と再開
+## Interruption and resumption
 
-実行状態を永続化し、中断した Workflow Run を再開できるようにする。確定した定義、各試行の履歴、分岐と合流の状態、未復旧の失敗、待機期限、作業領域と成果物の参照を保持する。
+Persist execution state so that interrupted Workflow Runs can resume. Keep the resolved definition, attempt history, fork and join state, unrecovered failures, wait deadlines, and references to Workspaces and Artifacts.
 
-再開時も同じ定義を使う。外部処理の途中で中断した場合の完了確認や重複実行の防止方法は、実行基盤の設計で定める。
+Resume with the same definition. The execution infrastructure design will specify how to check whether an external operation completed and how to prevent duplicate execution after an interruption.

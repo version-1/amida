@@ -1,21 +1,21 @@
-# 概念モデル
+# Conceptual model
 
-Workflow は作業全体の定義、Graph は作業の構造を表す。同じ定義を何度実行しても、実行記録はそれぞれ独立する。
+A Workflow defines the work as a whole. A Graph describes its structure. Each run of the same definition has its own execution record.
 
-## 定義と実行の対応
+## Definitions and execution records
 
-| 定義 | 実行時の概念 | 役割 |
+| Definition | Runtime concept | Responsibility |
 | --- | --- | --- |
-| [Workflow](workflow.md) | Workflow Run | 1 つのルート Graph を起点に作業全体を管理する |
-| [Graph](graph.md) | Graph Run | 開始 Node、Node 群、Edge 群、入出力をひとまとめにする |
-| [Node](node.md) | Node Run | 入力を解決し、1 つの Action の実行を制御する |
-| Action | Action Attempt | 実際の処理を 1 回試みる |
-| [Edge](edge.md) | Edge Transition | ある Node の実行結果に基づいて次の Node への遷移を記録する |
+| [Workflow](workflow.md) | Workflow Run | Manage the entire process starting from a single root Graph |
+| [Graph](graph.md) | Graph Run | Group the start Node, the sets of Nodes and Edges, and the inputs and outputs |
+| [Node](node.md) | Node Run | Resolve inputs and control the execution of one Action |
+| Action | Action Attempt | Try to perform the task once |
+| [Edge](edge.md) | Edge Transition | Record a transition to the next Node based on the source Node’s result |
 
-例えばテスト用 Node が通信障害で 1 回再試行し、その後、修正作業を経てもう一度呼ばれたとする。最初の Node Run には 2 回の Action Attempt がある。修正後の呼び出しは別の Node Run になる。
+Suppose a test Node retries once after a network failure. After a fix, the workflow calls the test Node again. The first Node Run contains two Action Attempts. The call after the fix starts a separate Node Run.
 
-Graph を実行する Action は子の Graph Run を開始する。親は子の入出力と成否を扱い、子の内部構造には依存しない。
+An Action that runs a Graph starts a child Graph Run. The parent uses the child’s inputs, outputs, and success or failure status without depending on its internal structure.
 
-## 作業中のデータと成果物
+## Working data and artifacts
 
-[Workspace](workspace.md) は実行中に変更できる作業領域を表す。[Artifact](artifact.md) は内容を固定した成果物を表す。実行記録には、どの処理がどの Artifact を使い、何を生成したかを残す。
+A [Workspace](workspace.md) is a work area that can change during execution. An [Artifact](artifact.md) is an immutable result. Execution records track which Artifacts each task used and what it produced.

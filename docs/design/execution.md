@@ -1,29 +1,29 @@
-# 実行制御
+# Execution control
 
-Graph Run は指定した開始 Node から進む。遷移できる Edge が複数あればすべての経路を開始対象とする。実際に同時実行する数には上限を設定できる。循環には最大実行回数と[タイムアウト](error-handling.md)で上限を設ける。
+A Graph Run starts at the designated start Node. All paths with matching Edges are eligible to start. You can limit how many tasks run concurrently. A maximum execution count and [timeouts](error-handling.md) bound loops.
 
-## 分岐と合流
+## Forks and joins
 
-合流 Node は `join.fork` で分岐元の Node を明示する。実行時には分岐ごとに ID を割り当てる。同じ Node を通るループでも、異なる周回の到達はまとめない。
+A join Node explicitly identifies the fork Node in `join.fork`. Each occurrence of a fork gets its own ID at runtime. When a loop passes through the same Node repeatedly, arrivals from different iterations stay separate.
 
-| join.type | 実行のタイミング | 実行回数 |
+| join.type | When the join runs | Run count |
 | --- | --- | --- |
-| `all`（既定） | 開始した全経路が到達したとき | 分岐ごとに 1 回 |
-| `any` | 最初の経路が到達したとき | 分岐ごとに 1 回 |
-| `each` | 経路が到達するたび | 到達ごとに 1 回 |
+| `all` (default) | Once all paths that started have arrived | Once per fork |
+| `any` | When the first path arrives | Once per fork |
+| `each` | Whenever a path arrives | Once per arrival |
 
-分岐時に条件を満たさなかった経路は待機対象に含めない。開始済みの経路が途中で停止し、全経路の到達が不可能になった場合、All の合流 Node はスキップする。Any はいずれかが到達すれば実行でき、Each は到達分だけ実行する。
+A join ignores paths whose conditions were false at the fork. If a path starts but stops before reaching the join, making it impossible for all paths to arrive, skip the All join Node. Any can run as soon as one path arrives. Each runs once for every arrival.
 
-例えば、実装後にテストとレビューを開始し、条件付きの文書確認は開始しなかったとする。All はテストとレビューだけを待つ。レビューが途中で停止して合流できなければ、テストが成功しても合流先は実行しない。
+Suppose testing and review start after implementation, but a conditional documentation check never starts. All waits only for testing and review. If the review stops before reaching the join, the join Node never runs, even if the tests pass.
 
-## Any の残りの経路
+## Remaining paths after an Any join
 
-既定の Continue では残りも実行を続ける。遅れて到達しても合流先を再実行しない。Cancel を選ぶと残りに中断を要求する。すでに発生した外部への書き込みなどは取り消されない。
+With the default Continue policy, the remaining paths keep running. Later arrivals do not run the join Node again. Cancel requests that the remaining paths stop. It leaves prior side effects, such as writes to external systems, intact.
 
-合流先が使う作業領域は[分岐元の Workspace](workspace.md)である。Any の後続が始まっても、実行中の他の経路は分離された領域を使い続ける。
+The join Node uses the [Workspace of the fork](workspace.md). Other paths still running keep their isolated Workspaces even after work downstream of Any begins.
 
-## 終了と成否
+## Completion and outcome
 
-Graph 内に実行中・実行待ちの処理がなくなると終了する。人間の応答待ちや再試行待ちも実行待ちに含む。Any の後続が完了しても、残りの経路が動いている間は終了しない。
+A Graph ends when no tasks are running or pending. Tasks waiting for a human response or a retry count as pending. Even if work downstream of Any has finished, the Graph stays active while other paths are running.
 
-終了時に[未復旧の必須 Node の失敗](error-handling.md)があれば Graph は失敗する。例えば、Any の後続が成功しても、継続した必須経路が失敗して復旧しなければ Graph は失敗する。
+The Graph fails if any [failure of a required Node remains unrecovered](error-handling.md) at completion. For example, even if work downstream of Any succeeds, the Graph fails if a required path that continued running fails without recovery.

@@ -1,6 +1,6 @@
 # Amida
 
-このプロジェクトでは、Graph Engineering をもとにワークフローを構築できるツール「Amida」を開発しています。
-ソフトウェア開発、動画編集、記事作成などでの利用を想定しています。
+Amida is a tool under development for building workflows with Graph Engineering.
+Its intended uses include software development, video editing, and article writing.
 
-[概念設計](docs/design/README.md)では、ワークフローの構成と実行の流れを、テストとレビューの例で説明します。
+The [conceptual design](docs/design/README.md) uses testing and review to show how to structure and run a workflow.
