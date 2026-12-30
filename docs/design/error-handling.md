@@ -1,55 +1,55 @@
-# エラー処理
+# Error handling
 
-Action はエラーを分類して返す。Node は再試行するかを判断し、試行が終わってから失敗時の遷移を決める。Graph は終了時に未復旧の失敗を評価する。
+An Action classifies and returns errors. The Node decides whether to retry and chooses failure transitions only after all attempts finish. The Graph evaluates unrecovered failures at completion.
 
-## 再試行（Retry）
+## Retries
 
-既定では再試行しない。Node に Retry Policy を設定すると、初回を含む最大試行回数、待機間隔、間隔の増やし方、対象エラーを指定できる。
+Retries are disabled by default. A Node’s Retry Policy can specify the maximum number of attempts (including the first), the wait interval, how the interval increases, and which errors qualify for retries.
 
-| エラー | 意味 | 再試行を有効にした場合の標準対象 |
+| Error | Meaning | Retried by default when retries are enabled |
 | --- | --- | --- |
-| `timeout` | 1 回の試行の期限切れ | 対象 |
-| `transient` | 一時的な通信障害など | 対象 |
-| `rate_limit` | 呼び出し回数の制限 | 対象 |
-| `validation` | 入出力の検証失敗 | 対象外 |
-| `permission` | 権限不足 | 対象外 |
-| `execution` | コマンドの異常終了など | 対象外 |
-| `wait_timeout` | 人間の応答期限切れ | 対象外 |
-| `unknown` | 分類できないエラー | 対象外 |
+| `timeout` | A single attempt exceeded its deadline | Yes |
+| `transient` | Temporary failure such as a network interruption | Yes |
+| `rate_limit` | Request limit reached | Yes |
+| `validation` | Input or output validation failed | No |
+| `permission` | Insufficient permissions | No |
+| `execution` | Execution failure such as an abnormal command exit | No |
+| `wait_timeout` | The deadline for a human response passed | No |
+| `unknown` | Unclassified error | No |
 
-再試行は同じ Node Run 内で行い、試行ごとに履歴を残す。途中の失敗では Edge に遷移しない。外部への書き込みを伴う Action では、再試行による重複に注意する。
+Retries occur within the same Node Run, which records each attempt. Intermediate failures do not trigger Edge transitions. Retrying an Action that writes to an external system can duplicate writes.
 
-## 失敗確定後の制御
+## After a final failure
 
-Node の `on_failure` で、他の処理への影響を選択する。
+A Node’s `on_failure` setting determines how its failure affects other tasks.
 
-| 方針 | 動作 |
+| Policy | Behavior |
 | --- | --- |
-| Stop Branch（既定） | 失敗した経路の通常の進行を止める。独立した経路は継続し、失敗時や常時の Edge には遷移できる |
-| Fail Fast | Graph 全体の処理を中断し、実行中の処理にキャンセルを要求する |
-| Continue | 失敗した Node の後続も含めて処理を継続する。失敗の記録は保持する |
+| Stop Branch (default) | Stop normal progress on the failed path. Independent paths continue, and failure and always Edges remain eligible |
+| Fail Fast | Halt the entire Graph and request cancellation of running tasks |
+| Continue | Continue processing, including tasks downstream of the failed Node. Keep the failure record |
 
-Continue と成功時専用の Edge を組み合わせた場合の優先順位は、実行規則の詳細設計で定める。
+The detailed execution rules will specify which takes precedence when Continue is combined with a success-only Edge.
 
-## 復旧（Recovery）と Graph の成否
+## Recovery and Graph outcome
 
-Node は既定で必須（`required: true`）とする。任意の Node は失敗を記録するが、単独では Graph を失敗させない。この指定は失敗後の進行を制御する `on_failure` と独立している。
+Nodes are required by default (`required: true`). A failure of an optional Node stays on record but cannot cause the Graph to fail on its own. This setting is independent of `on_failure`, which controls execution after failure.
 
-[復旧用の Edge](edge.md) を経由して再実行が成功した場合、対応する失敗だけを復旧済みにする。別の周回で同じ Node が成功しても、過去の失敗は自動で解消しない。
+When a rerun via a [recovery Edge](edge.md) succeeds, mark only the corresponding failure as recovered. Success at the same Node in a different iteration does not automatically resolve previous failures.
 
-Graph 終了時に未復旧の必須 Node の失敗があれば Graph は失敗する。復旧済みの失敗、条件による未実行、Any による意図的なキャンセルは失敗に数えない。
+The Graph fails if any required Node has an unrecovered failure when the Graph ends. Recovered failures, tasks skipped because of conditions, and intentional cancellations by Any do not count as failures.
 
-## タイムアウト
+## Timeouts
 
-各階層の期限は任意で設定する。子の期限が長くても、上位の残り時間を超えて処理を続けることはできない。
+Deadlines are optional at each level. A child cannot run beyond the time remaining at a higher level, even if its own deadline is later.
 
-| 単位 | 対象と期限切れ時の動作 |
+| Scope | What the timeout covers and what happens when it expires |
 | --- | --- |
-| Workflow | 実行全体の時間を制限する |
-| Graph | Graph Run 全体を対象とし、配下の処理にキャンセルを要求する |
-| Node | 再試行とその待機を含む。期限切れで再試行を打ち切り、失敗を確定する |
-| Action | 1 回の試行を対象とする。期限切れは再試行の対象になり得る |
+| Workflow | Limits the duration of the entire run |
+| Graph | Covers the entire Graph Run. On expiry, requests cancellation of tasks within the Graph |
+| Node | Includes retries and the waits between attempts. On expiry, stops retries and finalizes the failure |
+| Action | Covers one attempt. A timeout may qualify for a retry |
 
-人間の応答待ちは既定で通常のタイムアウトから除外し、設定で含めることもできる。Graph 内で他の処理が進行中なら計時を続け、人間の応答だけを待っている期間を除外する。
+By default, ordinary timeouts exclude time spent waiting for human responses. You can configure them to include it. The timer keeps running while other work progresses in the Graph. Only periods spent waiting solely for human responses are excluded by default.
 
-Human には専用の待機期限を設定できる。期限が切れたら `wait_timeout` で Node を失敗させる。再通知や担当変更は失敗時の Edge から別の Node に進めて表現する。
+A Human Action can have a separate response deadline. If it expires, the Node fails with `wait_timeout`. To send a reminder or reassign the task, follow a failure Edge to another Node.

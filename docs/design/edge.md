@@ -1,24 +1,24 @@
 # Edge
 
-Edge は Node 間の実行順序を制御する。データの取得元は受け取り側の [Node の入力](data.md)で指定する。
+An Edge controls execution order between Nodes. The receiving [Node’s inputs](data.md) specify where its data comes from.
 
-## 遷移の判定
+## Evaluating transitions
 
-遷移元を `from`、遷移先を `to` で指定する。Node の結果が確定したら、まず `trigger`、次に任意の `condition` を評価する。
+Use `from` for the source Node and `to` for the destination Node. Once the source Node’s result is final, evaluate `trigger` first, then the optional `condition`.
 
-| trigger | 対象 |
+| trigger | Matches |
 | --- | --- |
-| `success`（既定） | 成功 |
-| `failure` | 失敗 |
-| `always` | 成功と失敗の両方 |
+| `success` (default) | Success |
+| `failure` | Failure |
+| `always` | Both success and failure |
 
-条件式が省略された場合、トリガーが一致すれば遷移できる。条件式がある場合は真になることも必要となる。[失敗時の制御](error-handling.md)を適用したうえで、該当するすべての Edge に遷移する。記述順による優先順位はない。
+If the condition is omitted, a matching trigger is sufficient. If present, the condition must also be true. After applying the [failure policy](error-handling.md), follow all matching Edges. Declaration order has no effect on priority.
 
-例えば承認後に公開するには、Human の成功に加えて「承認済み」という条件を付ける。却下時の差し戻しには逆の条件を付ける。どちらの場合も通知したければ、通知用の Edge には承認の条件を付けない。
+For example, to publish after approval, require both a successful Human Action and a condition that checks for approval. Use the opposite condition to send rejected work back for revision. To send a notification in either case, omit the approval condition from the notification Edge.
 
-## 復旧を伴う遷移
+## Recovery transitions
 
-次の例は修正後の再テストを表す。記法は概念を示す例である。
+This example uses illustrative syntax to show how to rerun a test after a fix.
 
 ```yaml
 edges:
@@ -30,4 +30,4 @@ edges:
     recovery: true
 ```
 
-失敗した実行の ID を修正経路に引き継ぐ。`recovery: true` で戻ったテストが成功したとき、その ID の失敗を復旧済みにする。修正の成功だけでは復旧は確定しない。
+Carry the failed run’s ID along the repair path. When the test reached via `recovery: true` passes, mark the failure with that ID as recovered. A successful fix alone does not establish recovery.

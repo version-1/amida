@@ -1,19 +1,19 @@
 # Artifact
 
-Artifact は Amida が管理する不変の成果物である。Node 間では ID を含む参照を受け渡す。実体の保存と取得は Artifact Store が担う。
+An Artifact is an immutable result managed by Amida. Nodes exchange references that include an ID. The Artifact Store saves and retrieves the content.
 
-## 生成から再利用まで
+## From creation to reuse
 
-1. 動画生成 Node が [Workspace](workspace.md) で作成した動画を Artifact A として登録する。
-2. 字幕追加 Node は A を取得し、作業領域で加工した結果を新しい Artifact B として登録する。
-3. サムネイル生成 Node は引き続き元の A を参照できる。
+1. A video generation Node registers the video it created in its [Workspace](workspace.md) as Artifact A.
+2. A subtitling Node retrieves A, adds subtitles in its Workspace, and registers the result as a new Artifact B.
+3. A thumbnail generation Node can still reference the original A.
 
-登録後の内容は上書きしない。ファイル名が同じでも、加工した成果物には新しい ID を付ける。
+Once registered, the content stays unchanged. A modified result gets a new ID even if the filename stays the same.
 
-## 参照と履歴
+## References and history
 
-Artifact 参照は JSON Schema の共通オブジェクトスキーマで表現する。実体の保存先と、利用者が指定する ID を分離する。
+Artifact references share a common JSON Schema object definition. The ID that users specify is independent of the physical storage location.
 
-管理情報には名前、メディアタイプ、サイズ、保存先、生成元の Node Run、入力に使用した Artifact の ID を記録する。これにより、B から元動画 A と加工した実行をたどれる。
+Metadata records the name, media type, size, storage location, originating Node Run, and IDs of the input Artifacts. This lets you trace B back to the original video A and the run that processed it.
 
-保存期間や削除はライフサイクル管理で扱う。処理結果のキャッシュは明示的に有効化した場合にのみ利用する。
+Lifecycle management handles retention and deletion. Caching of task results requires explicit opt-in.
