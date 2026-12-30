@@ -2,14 +2,14 @@
 
 [English](scheduler.md) · [日本語](scheduler.ja.md) · [Architecture](README.md)
 
-Keep ready work, retry times and deadlines in SQLite. A bounded Go worker pool limits concurrency. The worker count changes throughput without changing fork or join semantics.
+One scheduler in `internal/engine` serializes dispatch decisions. Recompute eligible Nodes from the frozen graph, execution state, join arrivals and retry times on startup and after relevant changes or timers.
 
-1. Claim a ready item in a short transaction using the expected revision. Only the successful claimant dispatches it.
-2. Run outside the transaction. Attach the attempt ID to results so duplicate or stale completions cannot advance the graph twice.
-3. Save the result and next work together. Persist waits so human input and retry delays do not occupy execution slots.
+1. Acquire a semaphore slot without blocking the scheduler. Persist the attempt ID and running state before launching a goroutine. If all slots are busy, reconsider eligible work when a slot opens.
+2. Execute outside the transaction. Return results with the attempt ID. Ignore stale or duplicate completions.
+3. Persist outcomes and waits with their events. Release slots on completion or suspension. Reacquire a slot before resuming active work.
 
 ## Deadlines
 
-Propagate cancellation through Go contexts. Respect the earliest applicable Workflow, Graph, Node and Action deadline. A Node budget includes retries. Human and approval waits pause ordinary timers by default. Keep the graph clock running while another branch works. Persist remaining budgets and independent response deadlines.
+Use Go contexts for cancellation. Enforce Workflow and Node deadlines, including retries in the Node budget. Human and approval waits pause ordinary timers by default. Keep the Workflow clock running while another path works. Persist remaining budgets and independent response deadlines.
 
-On restart, restore timers and unclaimed work. Reconcile in-flight attempts before dispatch. A lost connection alone never proves that an external operation failed. See [Codex recovery](codex/recovery.md).
+On restart restore timers and reconcile in-flight attempts before scheduling. A lost connection cannot establish failure. Keep uncertain effects on hold as in [Codex recovery](codex/recovery.md).

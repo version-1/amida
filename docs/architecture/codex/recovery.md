@@ -14,11 +14,10 @@ Invalidate old approval IDs. Resume the saved Thread with `thread/resume` and in
 
 ## Operator choices
 
-Show sanitized logs, workspace changes and available Thread history. Record the choice and outcome. Resume and Retry both require confirmation that the prior Turn is no longer active. Neither rolls back external effects.
+Show sanitized logs, workspace changes and available Thread history. Record the decision and outcome. Retry requires confirmation that the previous Turn is inactive.
 
 | Action | Effect |
 | --- | --- |
-| Resume | Start a new Turn to inspect progress and finish remaining work |
 | Retry | Start a new Turn on the same Thread with the original prompt, input and workspace |
 | Fail | Finalize Node failure and apply the failure policy |
 | Cancel | Cancel the Node and record any unresolved external effects |

@@ -9,20 +9,13 @@ Register one directory per Project Instance. Git is optional. Store the shared P
   project.yaml
   workflows/development.yaml
   graphs/review/
-    draft/graph.yaml
-    1.0.0/
-      graph.yaml
-      prompts/review.md
-      schemas/result.json
-      manifest.json
+    graph.yaml
+    prompts/review.md
+    schemas/result.json
 ```
 
-## Edit and publish
+## Read, edit and run
 
-YAML and JSON files are authoritative. The UI saves through the daemon. Compare the original content hash before atomic replacement. A file watcher invalidates cached definitions after external edits.
+YAML and JSON files are authoritative. Read them on demand when opening a definition and starting a run. Compare the original content hash before atomic replacement so an external edit can be detected on save.
 
-Validate the draft before publishing to a new semantic version directory. Record SHA-256 hashes for all payload files except the manifest itself. Refuse overwrites and reject missing, changed or unexpected files before running. The manifest detects drift but cannot authenticate an author who can also replace it.
-
-## Resolve once
-
-Pin Shared Graphs by default. Resolve `latest` to the newest stable publication. Only development mode permits explicit Draft references, even in nested graphs. Record this mode independently of the binary build. Freeze resolved definitions, prompts and schemas for the run, including restarts.
+Reference Shared Graphs by file path. Resolve nested definitions, prompts and schemas once at run start. Persist their contents in the run snapshot. Restarting a run uses the same snapshot even after a file changes.

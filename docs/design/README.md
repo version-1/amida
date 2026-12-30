@@ -2,6 +2,8 @@
 
 In Amida, a Node defines a task and an Edge defines when to proceed to another task. You can group tasks into a Graph and reuse it as part of another task.
 
+For the initial subset of this target design, see [architecture scope](../architecture/README.md).
+
 ## Example of testing and reviewing a change
 
 ```mermaid

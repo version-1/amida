@@ -4,7 +4,7 @@
 
 Amida runs workflows on one machine. A Go daemon serves the browser UI, accepts CLI commands and keeps running after either client disconnects. It shares one Codex App Server across Agent Actions.
 
-These documents record design decisions. API examples illustrate behavior. Exact schemas, database tables and supported version ranges belong to detailed design.
+This guide applies the [conceptual design](../design/README.md) to a single-machine deployment.
 
 ## Reading paths
 

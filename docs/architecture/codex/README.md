@@ -6,13 +6,13 @@ One daemon owns one shared `codex app-server` child. The engine sees Agent as an
 
 ```mermaid
 sequenceDiagram
-    participant E as Executor
+    participant E as Engine
     participant A as Agent Action
-    participant M as Codex Manager
+    participant M as Codex Client
     participant C as App Server
     E->>A: Input + Workspace + Attempt ID
-    A->>M: Resolve session and settings
-    M->>C: thread/start, resume or fork
+    A->>M: Session key and resolved settings
+    M->>C: thread/start or thread/resume
     M->>C: turn/start
     opt Approval
         C->>M: Server request
@@ -31,4 +31,17 @@ sequenceDiagram
 - [Sessions](session.md), [Agent Action](agent-action.md) and [configuration](configuration.md) describe each attempt.
 - [Approvals](approval.md), [recovery](recovery.md) and [observability](observability.md) describe operations during and after a run.
 
-`internal/action/agent` owns input, output and Action settings. `internal/infrastructure/codex` owns the manager, process, client, transport, generated protocol, session, thread, turn, event, approval, recovery and usage handling.
+`internal/action` prepares inputs, settings and output validation. Keep Codex communication in a single Go package with generated types in a subdirectory.
+
+```text
+internal/codex/
+  client.go
+  process.go
+  transport.go
+  session.go
+  event.go
+  approval.go
+  protocol/generated/
+```
+
+`client.go` exposes Thread and Turn operations. `process.go` manages the child and `transport.go` handles stdio. The remaining files map Sessions, route events and relay approval requests. `internal/engine` decides how to recover interrupted attempts. `internal/store` persists attempt state and usage.

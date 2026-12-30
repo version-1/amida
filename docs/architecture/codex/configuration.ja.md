@@ -2,10 +2,10 @@
 
 [English](configuration.md) · [日本語](configuration.ja.md) · [設計目次](../README.ja.md) · [Codex](README.ja.md)
 
-モデルと推論強度を個別に解決する。次の順で左側の指定を優先する。
+モデルと推論強度はそれぞれ次の優先順で解決する。
 
 ```text
-Action > Graph > Workflow > Project > Daemon > Codex defaults
+Action > Project > Codex defaults
 ```
 
 [`account/read` と `model/list`](https://learn.chatgpt.com/docs/app-server) で利用状態とモデルごとの推論強度を確認する。試行ごとに実効モデルと推論強度を記録する。利用できない指定や非互換の組み合わせは開始前に拒否し、別モデルに暗黙で切り替えない。

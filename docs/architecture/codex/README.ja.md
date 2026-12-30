@@ -6,13 +6,13 @@
 
 ```mermaid
 sequenceDiagram
-    participant E as Executor
+    participant E as Engine
     participant A as Agent Action
-    participant M as Codex Manager
+    participant M as Codex Client
     participant C as App Server
     E->>A: Input + Workspace + Attempt ID
-    A->>M: Resolve session and settings
-    M->>C: thread/start, resume or fork
+    A->>M: Session key and resolved settings
+    M->>C: thread/start or thread/resume
     M->>C: turn/start
     opt Approval
         C->>M: Server request
@@ -31,4 +31,17 @@ sequenceDiagram
 - [Session](session.ja.md)、[Agent Action](agent-action.ja.md)、[設定](configuration.ja.md)で試行ごとの動作を定める。
 - [承認](approval.ja.md)、[復旧](recovery.ja.md)、[観測と使用量](observability.ja.md)で実行中と終了後の運用を扱う。
 
-`internal/action/agent` は入力、出力、Action の設定を扱う。`internal/infrastructure/codex` は管理処理、プロセス、クライアント、通信、生成型、Session、Thread、Turn、イベント、承認、復旧、使用量を扱う。
+`internal/action` が入力の準備、設定の解決、出力検証を担う。Codex との通信は 1 つの Go パッケージにまとめ、生成型だけをサブディレクトリに置く。
+
+```text
+internal/codex/
+  client.go
+  process.go
+  transport.go
+  session.go
+  event.go
+  approval.go
+  protocol/generated/
+```
+
+`client.go` に Thread と Turn の操作を集約する。`process.go` は子プロセス、`transport.go` は stdio を管理する。残りのファイルで Session の対応付け、イベントの振り分け、承認要求の仲介を行う。中断した試行の復旧判断は `internal/engine`、試行状態と使用量の永続化は `internal/store` が担う。
