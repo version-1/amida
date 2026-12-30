@@ -6,9 +6,9 @@ Use Go testing for domain and adapter tests, Vitest and Testing Library for UI b
 
 | Scenario | Expected observation |
 | --- | --- |
-| Two edges match with one worker | Workspaces and shared sessions still fork |
+| Two edges match with one execution slot | Both paths receive independent directory copies before execution |
 | Crash after commit, before publish | SSE replays the event without rerunning the Action |
 | Two clients answer one approval | Only the first valid answer reaches Codex |
 | Child exits during a Turn | Unknown outcomes stay on hold while unrelated work continues |
-| Published prompt changes | Manifest verification rejects the run |
+| A prompt changes after a run starts | The active run keeps its snapshot. The next run reads the edited file. |
 | Invalid structured result | Validation precedes retry and artifact publication |

@@ -8,12 +8,11 @@ A Session is an Amida lookup key. A Thread stores Codex conversation history. On
 | --- | --- |
 | No Session | Node Run ID |
 | Named, `graph` (default) | Graph Run ID + name |
-| Named, `workflow` | Workflow Run ID + name |
 
-Include the active fork path in the binding. Never share across Workflow Runs. A retry keeps the Thread and workspace. A graph recovery creates a new Node Run and resolves the Session again.
+Named Sessions initially stay within a Graph Run. A retry keeps its Thread and workspace. Graph recovery starts a new Node Run and resolves the Session again.
 
-## Example
+## Parallel branches
 
-At fork F, developer Thread T has completed Turn 7. Record the branch point and use [`thread/fork`](https://learn.chatgpt.com/docs/app-server) through Turn 7 for each branch. Bind T1 to W1 and T2 to W2. If no parent Thread exists, start independent branch Threads.
+Use independent Threads for parallel work. Do not share one named Session across concurrent paths. Pass results through Node outputs or Artifacts. After the join, sequential Nodes can reuse the parent Session.
 
-At the matching join return to T and the parent workspace. An Any join can advance T while another branch continues on T2. Never merge conversation histories. Use outputs and artifacts for explicit handoff.
+Defer `workflow` scope and automatic `thread/fork`. When parallel Session sharing is introduced, isolate branch history at the fork and return to the original Thread at the join without merging.

@@ -2,15 +2,33 @@
 
 [English](backend.md) · [日本語](backend.ja.md) · [設計目次](README.ja.md)
 
-`cmd/amida` が Cobra のコマンドを振り分ける。クライアント操作は API を呼ぶ。`internal/daemon` はサーバー、ワーカー、リポジトリ、Codex プロセスの組み立てと停止順序を管理する。
+Go パッケージは機能ごとに分ける。CLI は HTTP API を呼び出す。エンジン、保存処理、実行処理、共有する Codex 子プロセスの組み立てはデーモンに集約する。
 
-| `internal/` 配下 | 責務 |
+```text
+cmd/amida/
+internal/
+  workflow/
+  engine/
+  action/
+  codex/
+  project/
+  workspace/
+  artifact/
+  store/
+  api/
+  cli/
+  daemon/
+```
+
+| パッケージ | 責務 |
 | --- | --- |
-| `domain/{project,workflow,graph,execution,artifact}` | 値、識別子、不変条件 |
-| `engine` | ドメインの値から状態遷移を計算 |
-| `application` | ユースケース、トランザクション、外部処理の窓口を管理 |
-| `scheduler`、`executor`、`action` | 処理の取得、試行の実行、種類別の Action への接続 |
-| `api`、`cli` | HTTP とコマンドの入力を変換 |
-| `infrastructure/{sqlite,filesystem,secret,codex}` | 外部処理の実装 |
+| `workflow` | 定義の型、読み込み、検証 |
+| `engine` | 状態遷移、スケジューリング、復旧判断 |
+| `action` | 組み込み Action の振り分け、実行、結果検証 |
+| `codex` | [App Server クライアント](codex/README.ja.md)と通信形式の変換 |
+| `project` | Project 登録、Instance、ファイル参照 |
+| `workspace`、`artifact` | 作業ディレクトリと不変の成果物をそれぞれ管理 |
+| `store` | SQLite、sqlc のクエリ、トランザクション |
+| `api`、`cli`、`daemon` | REST・SSE、コマンド、プロセス管理をそれぞれ担当 |
 
-Go の小さなインターフェースを利用側に置く。通信や SQL の生成型はアダプター内に閉じる。ドメインとエンジンはドライバー、HTTP ハンドラー、Codex の型に依存しない。
+`engine` 内で状態遷移の計算を入出力から分離し、スケジューラが保存と実行を調整する。SQL や通信の生成型は担当パッケージに閉じる。インターフェースは必要な箇所だけ利用側に置く。

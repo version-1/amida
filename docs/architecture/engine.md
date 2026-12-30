@@ -2,24 +2,18 @@
 
 [English](engine.md) · [日本語](engine.ja.md) · [Architecture](README.md)
 
-The engine receives a frozen definition, current run state and a fact such as an attempt result or deadline. It returns the next state, work to enqueue and events. The application persists these together. The engine performs no I/O.
+Pure transition logic takes a frozen definition, saved state and an event such as a result or deadline. It returns the next state and events. The [scheduler](scheduler.md) coordinates I/O and derives eligible work from committed state.
 
 ## Forks and joins
 
-Evaluate `trigger` and `condition` for every edge. Activate all matches. For multiple matches, identify this fork occurrence, snapshot the workspace and isolate each branch. Repeated visits in a loop have distinct IDs.
+Evaluate `trigger` and `condition` for every edge. Activate all matches. For multiple matches, assign a fork ID and [copy the workspace](storage.md) for each branch. Loop iterations have distinct fork IDs.
 
-| Join | Decision for the declared fork |
-| --- | --- |
-| All (default) | Wait for all activated paths. Skip if any can no longer arrive. |
-| Any | Run once on first arrival. Let others finish unless cancellation was requested. |
-| Each | Run once for each arrival. |
+Initially support only All. For the declared fork, wait for each activated path. Ignore paths that never started. Skip the join if any activated path can no longer arrive. Return to the parent workspace and pass results explicitly through outputs and artifacts.
 
-Restore the parent workspace and session at the join. Pass results through outputs and artifacts. Never merge files or thread history automatically.
-
-Each can start multiple continuations on the same parent workspace. Serializing Turns on one Thread does not protect files used by Commands or other Sessions. Detailed design must specify how to prevent concurrent writes across those continuations.
+Defer Any and Each. Any must account for late failures after the first arrival. Each must address concurrent writes by multiple continuations in the same parent workspace.
 
 ## Failure and completion
 
 Stop Branch is the default. Failure and always edges can still run. Fail Fast requests cancellation across the graph. Continue permits downstream work under the configured transition rules. Track explicit recovery by failed execution ID.
 
-Finish only after all active and waiting work settles. Unrecovered required failures fail the graph. A successful Any path cannot hide a late required failure.
+Finish only after active and waiting work settles. Unrecovered required failures fail the graph.

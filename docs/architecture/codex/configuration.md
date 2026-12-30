@@ -2,10 +2,10 @@
 
 [English](configuration.md) · [日本語](configuration.ja.md) · [Architecture](../README.md) · [Codex](README.md)
 
-Resolve model and reasoning effort independently. The nearest specified value wins in this order, from highest to lowest priority.
+Resolve model and reasoning effort independently. Initially only Action and Project can override Codex defaults. Defer Daemon, Workflow and Graph overrides.
 
 ```text
-Action > Graph > Workflow > Project > Daemon > Codex defaults
+Action > Project > Codex defaults
 ```
 
 Use [`account/read` and `model/list`](https://learn.chatgpt.com/docs/app-server) to check availability and model effort options. Record the effective model and effort per attempt. Reject unavailable or incompatible selections before starting work. Never silently substitute another model.

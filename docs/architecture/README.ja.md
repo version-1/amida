@@ -4,7 +4,18 @@
 
 Amida は単一マシンでワークフローを実行する。Go 製のデーモンがブラウザに UI を配信し、CLI からの操作も受け付ける。クライアントを閉じても処理を続ける。Agent Action はデーモンごとに 1 つの Codex App Server を共有する。
 
-本書は設計方針を記録する。API の例は動作を説明するためのものとし、厳密なスキーマ、DB のテーブル、対応バージョンの範囲は詳細設計で定める。
+[概念設計](../design/README.ja.md)は将来を含む動作を示す。初期実装の範囲は次の表に従う。API は例示とし、厳密なスキーマと対応バージョンは詳細設計で定める。
+
+## 初期実装の範囲
+
+| 領域 | 初期実装 | 延期する機能 |
+| --- | --- | --- |
+| Shared Graph | ファイル参照と実行定義の固定 | SemVer、Draft、Publish、SHA-256 マニフェスト |
+| 実行 | ローカルの組み込み Action、All 合流、Workflow と Node の期限 | 外部プロセス型プラグイン、コンテナ、リモート実行、Any・Each 合流、Graph と Action の期限 |
+| Workspace | 分岐時にディレクトリをコピー | スナップショットの最適化 |
+| Agent 設定 | Project の設定を Action で上書き | Daemon、Workflow、Graph での上書き |
+| Session | Graph 内で共有し、並列経路は別 Thread | Workflow 全体の共有、Thread の自動 Fork |
+| 運用 | トークン数の記録、Retry・Fail・Cancel | 費用推定、手動 Resume |
 
 ## 目的別の読み方
 

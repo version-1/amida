@@ -2,15 +2,33 @@
 
 [English](backend.md) · [日本語](backend.ja.md) · [Architecture](README.md)
 
-`cmd/amida` dispatches Cobra commands. Client commands call the API. `internal/daemon` wires the server, workers, repositories and the Codex process and owns their shutdown order.
+Keep Go packages organized by feature. The CLI calls the HTTP API. Only the daemon assembles the engine, store, executors and shared Codex child.
 
-| Under `internal/` | Responsibility |
+```text
+cmd/amida/
+internal/
+  workflow/
+  engine/
+  action/
+  codex/
+  project/
+  workspace/
+  artifact/
+  store/
+  api/
+  cli/
+  daemon/
+```
+
+| Package | Responsibility |
 | --- | --- |
-| `domain/{project,workflow,graph,execution,artifact}` | Values, identifiers and invariants |
-| `engine` | Compute transitions from domain values |
-| `application` | Coordinate use cases, transactions and ports |
-| `scheduler`, `executor`, `action` | Claim work, run attempts and adapt each Action type |
-| `api`, `cli` | Translate HTTP and command input |
-| `infrastructure/{sqlite,filesystem,secret,codex}` | Implement external operations |
+| `workflow` | Definition types, parsing and validation |
+| `engine` | State transitions, scheduling and recovery decisions |
+| `action` | Dispatch and run built-in Actions, validate results |
+| `codex` | [App Server client](codex/README.md) and protocol translation |
+| `project` | Project registration, instances and file references |
+| `workspace`, `artifact` | Mutable work directories and immutable output files respectively |
+| `store` | SQLite, sqlc queries and transactions |
+| `api`, `cli`, `daemon` | REST/SSE, commands and process lifecycle respectively |
 
-Define small Go interfaces where the operations are consumed. Keep generated transport and SQL types in adapters. The domain and engine never import drivers, HTTP handlers or Codex protocol types.
+Keep transition logic independent of I/O within `engine`. Its scheduler coordinates persistence and execution. Keep generated SQL and protocol types inside their owning packages. Introduce small consumer interfaces only where needed.

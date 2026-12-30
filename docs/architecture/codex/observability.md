@@ -8,4 +8,4 @@ Correlate each attempt with its Workflow Run, Graph Run, Node Run, Thread, Turn 
 
 Use [`thread/tokenUsage/updated`](https://learn.chatgpt.com/docs/app-server) when available. Preserve reported input, output, cached input and reasoning counts separately. Attribute only confirmed Turn usage. Mark unavailable data as unknown.
 
-Aggregate unique attempt usage into Node, Graph and Workflow runs, including retries. Do not sum repeated cumulative samples or count a fork's inherited history again. Show estimated cost only when matching pricing data exists.
+Store token counts per attempt, including retries. Avoid double counting cumulative updates. Defer pricing and cost estimates.
