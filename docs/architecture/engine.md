@@ -16,6 +16,8 @@ Evaluate `trigger` and `condition` for every edge. Activate all matches. For mul
 
 Restore the parent workspace and session at the join. Pass results through outputs and artifacts. Never merge files or thread history automatically.
 
+Each can start multiple continuations on the same parent workspace. Serializing Turns on one Thread does not protect files used by Commands or other Sessions. Detailed design must specify how to prevent concurrent writes across those continuations.
+
 ## Failure and completion
 
 Stop Branch is the default. Failure and always edges can still run. Fail Fast requests cancellation across the graph. Continue permits downstream work under the configured transition rules. Track explicit recovery by failed execution ID.

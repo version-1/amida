@@ -16,6 +16,8 @@
 
 合流時は親の作業領域と Session に戻る。結果は出力と Artifact で渡し、ファイルや Thread 履歴を自動マージしない。
 
+Each では複数の後続処理が同じ親の作業領域を使い得る。単一 Thread の Turn を直列化しても、Command や別 Session によるファイル更新は制御できない。後続処理間の書き込み競合を防ぐ方法は詳細設計で定める。
+
 ## 失敗と終了
 
 既定の Stop Branch でも failure と always の経路を使える。Fail Fast は Graph 全体にキャンセルを要求する。Continue は設定した遷移規則に従って後続処理を続ける。明示的な復旧は失敗した実行 ID で追跡する。
