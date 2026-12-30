@@ -13,6 +13,6 @@ Keep user data under `~/.amida/`, separate from each project's versioned definit
 
 ## Isolation and publication
 
-Create one workspace per run. Child graphs inherit it unless isolated explicitly. When multiple edges match, copy the parent directory into a separate directory per branch before any branch starts, even with one execution slot. Defer optimized snapshots. A single match continues in place. At the All join, return to the parent without merging files.
+Create one workspace per run. Child graphs inherit it unless isolated explicitly. When multiple edges match, copy the parent directory into a separate directory per branch before any branch starts, even with one execution slot. A single match continues in place. At the All join, return to the parent without merging files.
 
-Validate the file, allocate a new Artifact ID and save the bytes before committing the reference and lineage. Never overwrite an existing ID. Reconcile orphaned files after an interrupted write. The initial store does not deduplicate content or reuse cached execution results.
+Validate the file, allocate a new Artifact ID and save the bytes before committing the reference and lineage. Never overwrite an existing ID. Reconcile orphaned files after an interrupted write.

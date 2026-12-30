@@ -4,18 +4,7 @@
 
 Amida runs workflows on one machine. A Go daemon serves the browser UI, accepts CLI commands and keeps running after either client disconnects. It shares one Codex App Server across Agent Actions.
 
-The [conceptual design](../design/README.md) describes the target behavior. The table below defines the initial scope. API examples are illustrative. Exact schemas and version ranges belong to detailed design.
-
-## Initial scope
-
-| Area | Initial implementation | Deferred |
-| --- | --- | --- |
-| Shared Graph | Direct file references and frozen run definitions | SemVer, Draft, Publish and SHA-256 manifests |
-| Execution | Local built-ins, All joins, Workflow and Node deadlines | Process plugins, containers, remote execution, Any and Each joins, Graph and Action deadlines |
-| Workspace | Copy directories at a fork | Optimized snapshots |
-| Agent settings | Action overrides Project | Daemon, Workflow and Graph overrides |
-| Sessions | Graph scope, independent parallel Threads | Workflow scope and automatic Thread forks |
-| Operations | Token counts, Retry, Fail and Cancel | Cost estimates and manual Resume |
+This guide applies the [conceptual design](../design/README.md) to a single-machine deployment.
 
 ## Reading paths
 

@@ -2,7 +2,7 @@
 
 [English](configuration.md) · [日本語](configuration.ja.md) · [設計目次](../README.ja.md) · [Codex](README.ja.md)
 
-モデルと推論強度は個別に解決する。初期は Action と Project のみで Codex の既定値を上書きできる。Daemon、Workflow、Graph の設定は延期する。
+モデルと推論強度はそれぞれ次の優先順で解決する。
 
 ```text
 Action > Project > Codex defaults

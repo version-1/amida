@@ -9,10 +9,8 @@ A Session is an Amida lookup key. A Thread stores Codex conversation history. On
 | No Session | Node Run ID |
 | Named, `graph` (default) | Graph Run ID + name |
 
-Named Sessions initially stay within a Graph Run. A retry keeps its Thread and workspace. Graph recovery starts a new Node Run and resolves the Session again.
+Named Sessions stay within a Graph Run. A retry keeps its Thread and workspace. Graph recovery starts a new Node Run and resolves the Session again.
 
 ## Parallel branches
 
 Use independent Threads for parallel work. Do not share one named Session across concurrent paths. Pass results through Node outputs or Artifacts. After the join, sequential Nodes can reuse the parent Session.
-
-Defer `workflow` scope and automatic `thread/fork`. When parallel Session sharing is introduced, isolate branch history at the fork and return to the original Thread at the join without merging.

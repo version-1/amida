@@ -8,9 +8,7 @@ Pure transition logic takes a frozen definition, saved state and an event such a
 
 Evaluate `trigger` and `condition` for every edge. Activate all matches. For multiple matches, assign a fork ID and [copy the workspace](storage.md) for each branch. Loop iterations have distinct fork IDs.
 
-Initially support only All. For the declared fork, wait for each activated path. Ignore paths that never started. Skip the join if any activated path can no longer arrive. Return to the parent workspace and pass results explicitly through outputs and artifacts.
-
-Defer Any and Each. Any must account for late failures after the first arrival. Each must address concurrent writes by multiple continuations in the same parent workspace.
+An All join waits for every activated path of the declared fork. Ignore paths that never started. Skip the join if any activated path can no longer arrive. Return to the parent workspace and pass results explicitly through outputs and artifacts.
 
 ## Failure and completion
 

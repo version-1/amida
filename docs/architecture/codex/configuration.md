@@ -2,7 +2,7 @@
 
 [English](configuration.md) · [日本語](configuration.ja.md) · [Architecture](../README.md) · [Codex](README.md)
 
-Resolve model and reasoning effort independently. Initially only Action and Project can override Codex defaults. Defer Daemon, Workflow and Graph overrides.
+Resolve model and reasoning effort independently in this order of precedence.
 
 ```text
 Action > Project > Codex defaults

@@ -14,7 +14,7 @@ Invalidate old approval IDs. Resume the saved Thread with `thread/resume` and in
 
 ## Operator choices
 
-Show sanitized logs, workspace changes and available Thread history. Record the decision and outcome. Retry requires confirmation that the previous Turn is inactive. Defer the manual Resume action that asks a new Turn to continue partial work. Automatic `thread/resume` for status reconciliation remains necessary.
+Show sanitized logs, workspace changes and available Thread history. Record the decision and outcome. Retry requires confirmation that the previous Turn is inactive.
 
 | Action | Effect |
 | --- | --- |
