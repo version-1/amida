@@ -9,7 +9,8 @@ const fixture = readFileSync("../schemas/test/review.yaml", "utf8");
 import { inspect, serialize, type Draft } from "../workflows/definition";
 import { execution } from "../../schemas/execution";
 import { useExecution } from "./Execution";
-import { edgeLabel } from "./model";
+import { edgeLabel, selectedEdge, configure } from "./executionDraft";
+import { step } from "./model";
 
 afterEach(cleanup);
 const cache = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
@@ -126,4 +127,15 @@ it("rejects remaining outside any and incompatible effort", () => {
   expect(validate.safeParse({ ...node, action: { ...node.action, reasoning_effort: "high" } }).success).toBe(
     false,
   );
+});
+
+it("uses the canvas endpoints only when unambiguous and preserves undo", () => {
+  const edge = { from: "write", to: "check" };
+  expect(selectedEdge([edge], "write → check")).toBe(0);
+  expect(selectedEdge([edge, edge], "write → check")).toBe(-1);
+  expect(selectedEdge([edge, edge], edgeLabel(edge, 1))).toBe(1);
+  const next = configure(initial, ["root", "edges", 0], { trigger: "failure" });
+  const previous = step(next, "past");
+  expect(serialize(previous)).toBe(serialize(initial));
+  expect(serialize(step(previous, "future"))).toBe(serialize(next));
 });

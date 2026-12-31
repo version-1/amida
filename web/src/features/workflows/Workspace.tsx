@@ -1,4 +1,4 @@
-import { useExecution } from "../graph/Execution";
+import { ExecutionTarget, useExecution } from "../graph/Execution";
 import { fields as editorFields, selected } from "../editors/fields";
 import { analyze } from "../editors/validate";
 import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
@@ -162,6 +162,8 @@ export function Inspector({ workspace, store, open, tab }: Props & { tab: Docume
     {workflow && <label>Name<input {...input(name)} /></label>}
     <label>Timeout (ms)<input inputMode="numeric" placeholder="No timeout" {...input(deadline)} /></label>
     </>}
+    {!currentField && <ExecutionTarget nodes={children} links={edges} selection={tab.selection}
+      select={selection => store.getState().edit(tab.id, { selection })} />}
     {form}
     {!base.version ? <label>Workflow file<input placeholder="workflows/example.yaml" value={path} disabled={write.isPending}
       onChange={e => update(file, { ...draft, path: e.target.value })} /></label> : <code>{path}</code>}

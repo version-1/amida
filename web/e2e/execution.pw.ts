@@ -46,7 +46,7 @@ test("edit a branching workflow, save and fetch the execution settings again", a
   await page.goto("/");
   await page.getByLabel("Project", { exact: true }).selectOption(instanceId);
   await page.getByRole("button", { name: path }).click();
-  const select = page.getByLabel("Selection", { exact: true });
+  const select = page.getByRole("combobox", { name: "Execution target" });
   await select.selectOption("write");
   const effort = page.getByLabel("Reasoning effort");
   await expect(effort).toHaveValue("medium");

@@ -4,7 +4,8 @@ import { isNode, parseDocument } from "yaml";
 import { execution, json, type Collection } from "../../schemas/execution";
 import { recent, status } from "../project/api";
 import type { Draft, Location } from "../workflows/definition";
-import { configure, edgeLabel, type Link } from "./model";
+import type { Link } from "./model";
+import { configure, selectedEdge, endpoints, edgeLabel } from "./executionDraft";
 import s from "./Execution.module.css";
 
 function unwrap(node: unknown): unknown {
@@ -24,9 +25,39 @@ type Changes = Record<string, unknown>;
 type Pending = { key: string; source: string; values: Changes; raw: Record<string, string>; error: string };
 const title = (v: string) => v.charAt(0).toUpperCase() + v.slice(1).replaceAll("_", " ");
 
+type TargetProps = Pick<Props, "links" | "selection"> & {
+  nodes: Props["children"];
+  select: (value: string) => void;
+};
+
+export function ExecutionTarget({ nodes, links, selection, select }: TargetProps) {
+  const edge = selectedEdge(links, selection);
+  const parallel = edge < 0 && links.some((link) => endpoints(link) === selection);
+  const value =
+    edge >= 0
+      ? edgeLabel(links[edge], edge)
+      : nodes.some((node) => node.id === selection)
+        ? selection
+        : "Workflow";
+  return (
+    <label>
+      Execution target
+      <select value={value} onChange={(e) => select(e.target.value)}>
+        <option value="Workflow">{parallel ? "Choose a parallel edge" : "Select a node or edge"}</option>
+        {nodes.map((node) => (
+          <option key={node.id}>{node.id}</option>
+        ))}
+        {links.map(edgeLabel).map((label) => (
+          <option key={label}>{label}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function useExecution({ draft, graph, selection, children, links, instance, cache, update }: Props) {
   const [pending, setPending] = useState<Pending>();
-  const edge = links.findIndex((link, i) => edgeLabel(link, i) === selection);
+  const edge = selectedEdge(links, selection);
   const collection: Collection = edge < 0 ? "nodes" : "edges";
   const ids = children.map((node) => node.id);
   const index = edge < 0 ? ids.indexOf(selection) : edge;
