@@ -530,3 +530,51 @@ export const updateProjectFileDefaultResponse = zod.object({
   code: zod.string().min(1),
   message: zod.string().min(1),
 });
+
+export const listArtifacts200ResponseSizeMin = 0;
+
+export const listArtifacts200ResponseItem = zod.object({
+  id: zod.string().uuid(),
+  name: zod.string(),
+  mediaType: zod.string(),
+  size: zod.number().min(listArtifacts200ResponseSizeMin),
+  runId: zod.string().uuid(),
+  nodeRunId: zod.string(),
+  inputIds: zod.array(zod.string().uuid()),
+});
+export const listArtifacts200Response = zod.array(listArtifacts200ResponseItem);
+
+export const listArtifactsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const getArtifactParams = zod.object({
+  id: zod.string().uuid(),
+});
+
+export const getArtifact200ResponseSizeMin = 0;
+
+export const getArtifact200Response = zod.object({
+  id: zod.string().uuid(),
+  name: zod.string(),
+  mediaType: zod.string(),
+  size: zod.number().min(getArtifact200ResponseSizeMin),
+  runId: zod.string().uuid(),
+  nodeRunId: zod.string(),
+  inputIds: zod.array(zod.string().uuid()),
+});
+
+export const getArtifactDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const downloadArtifactParams = zod.object({
+  id: zod.string().uuid(),
+});
+
+export const downloadArtifactDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});

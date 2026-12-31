@@ -4,6 +4,23 @@
 
 package db
 
+type Artifact struct {
+	InstanceID string
+	ID         string
+	RunID      string
+	NodeRunID  string
+	Name       string
+	MediaType  string
+	Size       int64
+}
+
+type ArtifactInput struct {
+	InstanceID string
+	ArtifactID string
+	Ordinal    int64
+	InputID    string
+}
+
 type Instance struct {
 	ID        string
 	ProjectID string

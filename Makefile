@@ -48,7 +48,8 @@ check-api: install
 	@mkdir -p .tmp
 	@set -eu; dir=$$(mktemp -d .tmp/openapi.XXXXXXXX); \
 	trap 'rm -rf "$$dir"' EXIT; \
-	mkdir -p "$$dir/internal/api" "$$dir/web"; \
+	mkdir -p "$$dir/internal/api" "$$dir/web/src"; \
+	cp web/src/download.ts "$$dir/web/src/"; \
 	cp -R api go.mod go.sum "$$dir/"; \
 	cp web/orval.config.ts web/event-schema.cjs web/package.json "$$dir/web/"; \
 	ln -s "$(CURDIR)/web/node_modules" "$$dir/web/node_modules"; \
