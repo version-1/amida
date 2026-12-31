@@ -6,7 +6,7 @@ import { useStore } from "zustand";
 import { fields, selected as selectedField } from "../editors/fields";
 import { change, inspect, type Draft } from "../workflows/definition";
 import type { createEditor, DocumentTab } from "../workbench/store";
-import { actions, add, link, move, positionKey, step, type Kind, type Point } from "./model";
+import { actions, add, edgeLabel, link, move, positionKey, step, type Kind, type Point } from "./model";
 import s from "./Canvas.module.css";
 import shell from "../workbench/Workbench.module.css";
 
@@ -162,7 +162,9 @@ export function Canvas({ tab, store, open, grid }: Props) {
           <option>Workflow</option>
           <option>Inputs</option>
           <option>Outputs</option>
-          {!["Workflow", "Inputs", "Outputs"].includes(tab.selection) && <option>{tab.selection}</option>}
+          {children.map((node) => <option key={node.id}>{node.id}</option>)}
+          {links.map(edgeLabel).map((label) => <option key={label}>{label}</option>)}
+          {selected.length > 1 && <option>{tab.selection}</option>}
         </select>
         {view.workflow && (
           <textarea
@@ -268,7 +270,7 @@ export function Canvas({ tab, store, open, grid }: Props) {
             onPaneContextMenu={(e) => popup(e)}
             onNodeContextMenu={(e) => popup(e)}
             onEdgeContextMenu={(e, edge) => popup(e, Number(edge.id))}
-            onEdgeClick={(_, edge) => edit(id, { selection: edge.source + " → " + edge.target })}
+            onEdgeClick={(_, edge) => edit(id, { selection: edgeLabel(links[Number(edge.id)], Number(edge.id)) })}
             onNodeDoubleClick={(_, node) => {
               const index = children.findIndex((n) => n.id === node.id);
               if (!children[index]?.action.inline) return;

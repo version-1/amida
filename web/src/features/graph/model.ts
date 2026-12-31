@@ -83,3 +83,18 @@ export function link(draft: Draft, graph: Location, edge: Link | number) {
   }
   return commit(draft, { content: doc.toString() });
 }
+
+export function edgeLabel(edge: Link, index: number) {
+  return `${edge.from} → ${edge.to} (#${index + 1})`;
+}
+
+export function configure(draft: Draft, path: Location, changes: Record<string, unknown>) {
+  const doc = parseDocument(draft.content ?? draft.base.content);
+  for (const [key, value] of Object.entries(changes)) {
+    const field = [...path, ...key.split(".")];
+    if (value === undefined) {
+      if (doc.hasIn(field)) doc.deleteIn(field);
+    } else doc.setIn(field, doc.createNode(value));
+  }
+  return commit(draft, { content: doc.toString() });
+}

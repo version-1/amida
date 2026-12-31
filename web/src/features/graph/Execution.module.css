@@ -1,0 +1,25 @@
+.execution {
+  min-width: 0;
+  padding-block: 8px;
+  border-block: var(--line);
+}
+.execution details[open] {
+  display: grid;
+  gap: 8px;
+}
+.execution summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.execution label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+}
+.execution label input[type="checkbox"] {
+  width: auto;
+  accent-color: var(--accent);
+}
+.execution label textarea {
+  height: 72px;
+  resize: vertical;
+}
