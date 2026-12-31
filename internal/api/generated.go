@@ -19,6 +19,20 @@ const (
 	LocalTokenScopes     = "LocalToken.Scopes"
 )
 
+// Defines values for NavigationTargetKind.
+const (
+	NavigationTargetKindArtifact NavigationTargetKind = "Artifact"
+	NavigationTargetKindGraph    NavigationTargetKind = "Graph"
+	NavigationTargetKindRun      NavigationTargetKind = "Run"
+	NavigationTargetKindWorkflow NavigationTargetKind = "Workflow"
+)
+
+// Defines values for NavigationTargetNotice.
+const (
+	Approval NavigationTargetNotice = "Approval"
+	Failed   NavigationTargetNotice = "Failed"
+)
+
 // Defines values for SettingsEffort.
 const (
 	Empty   SettingsEffort = ""
@@ -47,6 +61,21 @@ type EventId = int
 
 // EventPosition Zero before the first event.
 type EventPosition = int
+
+// NavigationTarget defines model for NavigationTarget.
+type NavigationTarget struct {
+	ApprovalId *string                 `json:"approvalId,omitempty"`
+	Id         string                  `json:"id"`
+	Kind       NavigationTargetKind    `json:"kind"`
+	Name       string                  `json:"name"`
+	Notice     *NavigationTargetNotice `json:"notice,omitempty"`
+}
+
+// NavigationTargetKind defines model for NavigationTarget.Kind.
+type NavigationTargetKind string
+
+// NavigationTargetNotice defines model for NavigationTarget.Notice.
+type NavigationTargetNotice string
 
 // Profile defines model for Profile.
 type Profile struct {
@@ -116,6 +145,12 @@ type Error = ApiError
 // RunSnapshot defines model for RunSnapshot.
 type RunSnapshot = Run
 
+// GetNavigationParams defines parameters for GetNavigation.
+type GetNavigationParams struct {
+	// Q Search text. Omit to return only unresolved notifications.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
 // StreamRunEventsParams defines parameters for StreamRunEvents.
 type StreamRunEventsParams struct {
 	// LastEventID Resume strictly after this position.
@@ -148,6 +183,9 @@ type ServerInterface interface {
 
 	// (GET /api/v1/health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
+
+	// (GET /api/v1/navigation/{instance})
+	GetNavigation(w http.ResponseWriter, r *http.Request, instance openapi_types.UUID, params GetNavigationParams)
 
 	// (GET /api/v1/projects)
 	RecentProjects(w http.ResponseWriter, r *http.Request)
@@ -192,6 +230,11 @@ type Unimplemented struct{}
 
 // (GET /api/v1/health)
 func (_ Unimplemented) GetHealth(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/navigation/{instance})
+func (_ Unimplemented) GetNavigation(w http.ResponseWriter, r *http.Request, instance openapi_types.UUID, params GetNavigationParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -269,6 +312,50 @@ func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHealth(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNavigation operation middleware
+func (siw *ServerInterfaceWrapper) GetNavigation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "instance" -------------
+	var instance openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instance", chi.URLParam(r, "instance"), &instance, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetNavigationParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "q", r.URL.Query(), &params.Q)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNavigation(w, r, instance, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -770,6 +857,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/health", wrapper.GetHealth)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/navigation/{instance}", wrapper.GetNavigation)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/projects", wrapper.RecentProjects)

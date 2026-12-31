@@ -26,6 +26,27 @@ paths:
                 properties:
                   csrfToken: { type: string }
         default: { $ref: "#/components/responses/Error" }
+  /api/v1/navigation/{instance}:
+    get:
+      operationId: getNavigation
+      parameters:
+        - name: instance
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: q
+          in: query
+          description: Search text. Omit to return only unresolved notifications.
+          schema: { type: string }
+      responses:
+        '200':
+          description: Current targets in this instance
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/NavigationTarget' }
+        default: { $ref: '#/components/responses/Error' }
   /api/v1/projects:
     get:
       operationId: recentProjects
@@ -259,6 +280,15 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
   schemas:
+    NavigationTarget:
+      type: object
+      required: [kind, id, name]
+      properties:
+        kind: { type: string, enum: [Workflow, Graph, Run, Artifact] }
+        id: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        notice: { type: string, enum: [Approval, Failed] }
+        approvalId: { type: string }
     ProjectId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
     WorkflowId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
     RunId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }

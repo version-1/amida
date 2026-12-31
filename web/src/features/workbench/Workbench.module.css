@@ -97,7 +97,8 @@
 .welcome { text-align: center; }
 .welcome svg { width: 48px; height: 48px; }
 .canvas { flex: 1; display: grid; place-items: center; overflow: clip; touch-action: none; cursor: grab; }
-.canvas label {
+.document {
+  overflow-wrap: anywhere;
   display: grid;
   gap: 10px;
   background: var(--surface);
