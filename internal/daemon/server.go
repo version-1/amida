@@ -26,7 +26,7 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 
 	server := &http.Server{
 		Handler:           handler(assets),
@@ -42,13 +42,13 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer) error {
 
 	select {
 	case err := <-done:
-		server.Close()
+		_ = server.Close()
 		return err
 	case <-ctx.Done():
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {
-			server.Close()
+			_ = server.Close()
 			return err
 		}
 		if err := <-done; !errors.Is(err, http.ErrServerClosed) {

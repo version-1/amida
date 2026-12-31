@@ -27,7 +27,7 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 		return
 	}
 	w.WriteHeader(status)
-	w.Write(body)
+	_, _ = w.Write(body)
 }
 
 func (server) GetHealth(w http.ResponseWriter, _ *http.Request) {
