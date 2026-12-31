@@ -21,14 +21,16 @@ it("proxies REST and delivers SSE before the upstream closes", async () => {
     const vite = await createVite({ server: { port: 0, hmr: false }, optimizeDeps: { noDiscovery: true } });
     try {
       await vite.listen();
-      const url = vite.resolvedUrls!.local[0];
+      const url = vite.resolvedUrls?.local[0];
+      if (!url) throw new Error("Missing Vite URL");
       const health = await fetch(new URL("/api/v1/health", url));
       expect(await health.text()).toBe("/api/v1/health");
       const events = await fetch(new URL("/api/v1/runs/1/events", url), {
         signal: AbortSignal.timeout(3000),
       });
       expect(events.headers.get("content-type")).toBe("text/event-stream");
-      const reader = events.body!.getReader();
+      if (!events.body) throw new Error("Missing event stream");
+      const reader = events.body.getReader();
       const decoder = new TextDecoder();
       let event = "";
       try {

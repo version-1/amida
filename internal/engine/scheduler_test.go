@@ -88,7 +88,12 @@ func drive(t *testing.T, s Scheduler) *harness {
 		}
 	}
 	go func() { h.done <- s.Run(ctx, h.changes); close(h.done) }()
-	t.Cleanup(func() { cancel(); <-h.done })
+	t.Cleanup(func() {
+		cancel()
+		if err := <-h.done; err != nil && !errors.Is(err, context.Canceled) {
+			t.Errorf("scheduler shutdown: %v", err)
+		}
+	})
 	return h
 }
 

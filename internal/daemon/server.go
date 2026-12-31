@@ -6,30 +6,71 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/version-1/amida/internal/api"
+	"github.com/version-1/amida/internal/cli"
+	"github.com/version-1/amida/internal/project"
 )
 
-func handler(assets fs.FS) http.Handler {
+func handler(assets fs.FS, access *api.Access, config Config) http.Handler {
 	router := chi.NewRouter()
-	api.Register(router)
+	router.Use(access.Local)
+	api.Register(router, access, config.OwnsRun, config.Projects)
 	router.Get("/*", http.FileServerFS(assets).ServeHTTP)
 	return router
 }
 
-func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer) error {
+type Config struct {
+	Projects project.Service
+	Dir      string
+	Instance uuid.UUID
+	OwnsRun  api.OwnsResource
+}
+
+func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config Config) error {
 	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		return err
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
+
+	token := cli.NewToken()
+	mask := new(project.Mask)
+	mask.Add(token)
+	config.Projects.Secrets = project.NewSecrets(config.Dir, project.OSKeychain{}, mask)
+	logger := mask.Logger(os.Stderr)
+	previous := slog.Default()
+	slog.SetDefault(logger)
+	defer slog.SetDefault(previous)
+	dir := filepath.Join(config.Dir, "run")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(dir, fmt.Sprintf("%d-*.token", listener.Addr().(*net.TCPAddr).Port))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(file.Name()) }()
+	_, writeErr := file.WriteString(token)
+	if err := file.Close(); err != nil {
+		return err
+	}
+	if writeErr != nil {
+		return writeErr
+	}
+	access := api.NewAccess(listener.Addr().String(), token, config.Instance)
 
 	server := &http.Server{
-		Handler:           handler(assets),
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+		Handler:           handler(assets, access, config),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       time.Minute,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
@@ -42,13 +83,13 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer) error {
 
 	select {
 	case err := <-done:
-		server.Close()
+		_ = server.Close()
 		return err
 	case <-ctx.Done():
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {
-			server.Close()
+			_ = server.Close()
 			return err
 		}
 		if err := <-done; !errors.Is(err, http.ErrServerClosed) {

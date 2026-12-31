@@ -211,7 +211,7 @@ func (s *Store) commitEvent(ctx context.Context, key RunKey, position int64, eve
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	q := db.New(tx)
 	if err := write(q); err != nil {
 		return err

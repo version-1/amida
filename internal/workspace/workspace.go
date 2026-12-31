@@ -37,7 +37,7 @@ func Create(base, instanceID, runID string) (Workspace, error) {
 	if err != nil {
 		return Workspace{}, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	if err := root.Mkdir(instanceID, 0700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return Workspace{}, err
 	}
@@ -149,7 +149,7 @@ func copyTree(source, dest string) error {
 	if err != nil {
 		return err
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	if err := os.CopyFS(dest, src.FS()); err != nil {
 		return err
 	}
@@ -160,7 +160,7 @@ func copyTree(source, dest string) error {
 	if err != nil {
 		return err
 	}
-	defer dst.Close()
+	defer func() { _ = dst.Close() }()
 	return fs.WalkDir(dst.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.Type()&fs.ModeSymlink == 0 {
 			return err
