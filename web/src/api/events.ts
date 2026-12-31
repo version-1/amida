@@ -5,6 +5,8 @@ import {
 import type { RunEvent, RunId } from "../generated/client";
 import { streamRunEvents200Response } from "../generated/schemas";
 
+export const runNotifications = new EventTarget();
+
 export function readRunEvents(
   response: Response,
   runId: RunId,
@@ -35,6 +37,7 @@ export function readRunEvents(
             throw new Error("Run or event ID mismatch");
           }
           controller.enqueue(event);
+          runNotifications.dispatchEvent(new CustomEvent("run", { detail: event }));
         },
       }),
     );

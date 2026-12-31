@@ -4,6 +4,7 @@
  * Amida API
  * OpenAPI spec version: 1.0.0
  */
+import { download } from "../download";
 export type FileEntryKind = (typeof FileEntryKind)[keyof typeof FileEntryKind];
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
@@ -76,6 +77,17 @@ export interface NavigationTarget {
  * @pattern ^[A-Za-z_][A-Za-z0-9_-]*$
  */
 export type SecretRef = string;
+
+export interface Artifact {
+  id: string;
+  name: string;
+  mediaType: string;
+  /** @minimum 0 */
+  size: number;
+  runId: string;
+  nodeRunId: string;
+  inputIds: string[];
+}
 
 /**
  * @pattern ^[A-Za-z0-9_-]+$
@@ -1266,4 +1278,126 @@ export const updateProjectFile = async (
     status: res.status,
     headers: res.headers,
   } as updateProjectFileResponse;
+};
+
+export type listArtifactsResponse200 = {
+  data: Artifact[];
+  status: 200;
+};
+
+export type listArtifactsResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type listArtifactsResponseSuccess = listArtifactsResponse200 & {
+  headers: Headers;
+};
+export type listArtifactsResponseError = listArtifactsResponseDefault & {
+  headers: Headers;
+};
+
+export type listArtifactsResponse =
+  | listArtifactsResponseSuccess
+  | listArtifactsResponseError;
+
+export const getListArtifactsUrl = () => {
+  return `/api/v1/artifacts`;
+};
+
+export const listArtifacts = async (
+  options?: RequestInit,
+): Promise<listArtifactsResponse> => {
+  const res = await fetch(getListArtifactsUrl(), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listArtifactsResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listArtifactsResponse;
+};
+
+export type getArtifactResponse200 = {
+  data: Artifact;
+  status: 200;
+};
+
+export type getArtifactResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type getArtifactResponseSuccess = getArtifactResponse200 & {
+  headers: Headers;
+};
+export type getArtifactResponseError = getArtifactResponseDefault & {
+  headers: Headers;
+};
+
+export type getArtifactResponse =
+  | getArtifactResponseSuccess
+  | getArtifactResponseError;
+
+export const getGetArtifactUrl = (id: string) => {
+  return `/api/v1/artifacts/${id}`;
+};
+
+export const getArtifact = async (
+  id: string,
+  options?: RequestInit,
+): Promise<getArtifactResponse> => {
+  const res = await fetch(getGetArtifactUrl(id), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getArtifactResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getArtifactResponse;
+};
+
+export type downloadArtifactResponse200 = {
+  data: Blob;
+  status: 200;
+};
+
+export type downloadArtifactResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type downloadArtifactResponseSuccess = downloadArtifactResponse200 & {
+  headers: Headers;
+};
+export type downloadArtifactResponseError = downloadArtifactResponseDefault & {
+  headers: Headers;
+};
+
+export type downloadArtifactResponse =
+  | downloadArtifactResponseSuccess
+  | downloadArtifactResponseError;
+
+export const getDownloadArtifactUrl = (id: string) => {
+  return `/api/v1/artifacts/${id}/content`;
+};
+
+export const downloadArtifact = async (
+  id: string,
+  options?: RequestInit,
+): Promise<downloadArtifactResponse> => {
+  return download<downloadArtifactResponse>(getDownloadArtifactUrl(id), {
+    ...options,
+    method: "GET",
+  });
 };
