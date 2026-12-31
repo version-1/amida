@@ -1,0 +1,10 @@
+name: local
+root:
+  input: {type: object}
+  output: {type: object}
+  publish:
+    result: ${nodes.local.output.result}
+  start: local
+  nodes:
+    - id: local
+      action: {type: command, command: /bin/echo, args: ['{"result":"offline"}']}
