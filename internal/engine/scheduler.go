@@ -47,6 +47,9 @@ type Scheduler struct {
 	Root    string
 	Fork    func(ctx context.Context, parent, id string, count int) ([]string, error)
 	Execute func(context.Context, Dispatch) Response
+	// Reconcile looks up a saved invocation without starting it. A nil response
+	// leaves the slot reserved until a matching notification arrives.
+	Reconcile func(context.Context, store.Attempt) *Response
 }
 
 func InitialState(g *GraphRun) (store.RunState, error) {
@@ -56,7 +59,8 @@ func InitialState(g *GraphRun) (store.RunState, error) {
 
 type checkpoint struct {
 	store.Snapshot
-	graph GraphRun
+	graph                 GraphRun
+	counting, includeWait bool
 }
 
 func (c *checkpoint) latest(id string) store.Attempt {
@@ -79,6 +83,7 @@ func (s Scheduler) Run(ctx context.Context, changes <-chan Notification) error {
 	done := make(chan Notification)
 	var note Notification
 	var copies []string
+	checked := map[string]bool{}
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -91,8 +96,25 @@ func (s Scheduler) Run(ctx context.Context, changes <-chan Notification) error {
 		if err = json.Unmarshal(snap.State.Data, &c.graph); err != nil {
 			return err
 		}
+		now := time.Now()
+		c.measure(s.Graph, now)
+		if c.graph.Outcome() != "" {
+			return nil
+		}
+		if changed, err := s.expire(ctx, &c, workers, now); changed {
+			if err != nil && !errors.Is(err, store.ErrRunConflict) {
+				return err
+			}
+			continue
+		}
+		if note.AttemptID == "" && s.Reconcile != nil {
+			note = s.recover(ctx, &c, workers, checked)
+			if note.AttemptID != "" {
+				continue
+			}
+		}
 		if note.AttemptID != "" {
-			err = s.accept(ctx, &c, &note, &copies)
+			err = s.accept(ctx, &c, &note, &copies, workers[note.AttemptID] == nil)
 			if errors.Is(err, store.ErrRunConflict) {
 				continue
 			}
@@ -104,12 +126,9 @@ func (s Scheduler) Run(ctx context.Context, changes <-chan Notification) error {
 			continue
 		}
 		busy := c.reconcile(workers)
-		if c.graph.Outcome() != "" {
-			return nil
-		}
-		var wake <-chan time.Time
+
 		if busy < s.Slots {
-			if w, ok := c.graph.Take(time.Now()); ok {
+			if w, ok := c.graph.Take(now); ok {
 				job, err := s.reserve(ctx, &c, w)
 				if errors.Is(err, store.ErrRunConflict) {
 					continue
@@ -117,10 +136,13 @@ func (s Scheduler) Run(ctx context.Context, changes <-chan Notification) error {
 				if err != nil {
 					return err
 				}
-				child, cancel := context.WithCancel(ctx)
+				child, cancel := c.workerContext(ctx, w.Run.ID)
 				workers[job.ID] = cancel
 				go func() {
-					response := s.Execute(child, job)
+					var response Response
+					if child.Err() == nil {
+						response = s.Execute(child, job)
+					}
 					select {
 					case done <- Notification{RunID: job.Work.Run.ID, AttemptID: job.ID, Response: response}:
 					case <-ctx.Done():
@@ -128,12 +150,11 @@ func (s Scheduler) Run(ctx context.Context, changes <-chan Notification) error {
 				}()
 				continue
 			}
-			wake = c.retryWake()
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-wake:
+		case <-c.wake(now, busy < s.Slots):
 		case note = <-done:
 		case n, ok := <-changes:
 			if !ok {
@@ -165,24 +186,12 @@ func (c *checkpoint) reconcile(workers map[string]context.CancelFunc) int {
 	return busy
 }
 
-func (c *checkpoint) retryWake() <-chan time.Time {
-	var next time.Time
-	for _, w := range c.graph.Pending {
-		if w.Phase == Ready && w.Run.Status == Retrying && (next.IsZero() || w.Run.RetryAt.Before(next)) {
-			next = w.Run.RetryAt
-		}
-	}
-	if next.IsZero() {
-		return nil
-	}
-	return time.After(time.Until(next))
-}
-
 func (s Scheduler) reserve(ctx context.Context, c *checkpoint, w Work) (Dispatch, error) {
 	path, err := s.path(c, w)
 	if err != nil {
 		return Dispatch{}, err
 	}
+	c.startTimers(s.Graph.Nodes[w.Run.NodeID], w, time.Now())
 	job := Dispatch{ID: uuid.NewString(), Work: w, State: c.graph.State, Workspace: path}
 	if wait, ok := c.State.Waits[w.Run.ID]; ok {
 		job.Resume = &wait
@@ -192,7 +201,7 @@ func (s Scheduler) reserve(ctx context.Context, c *checkpoint, w Work) (Dispatch
 	return job, s.save(ctx, c, a, "attempt_started", nil)
 }
 
-func (s Scheduler) accept(ctx context.Context, c *checkpoint, n *Notification, copies *[]string) error {
+func (s Scheduler) accept(ctx context.Context, c *checkpoint, n *Notification, copies *[]string, recovered bool) error {
 	a := c.latest(n.RunID)
 	if a.ID != n.AttemptID {
 		return nil
@@ -211,17 +220,35 @@ func (s Scheduler) accept(ctx context.Context, c *checkpoint, n *Notification, c
 		if a.Status != store.AttemptRunning || (w.Phase != Running && w.Phase != Cancelling) {
 			return nil
 		}
+		if w.Phase == Running {
+			node := c.State.Nodes[n.RunID]
+			// A confirmed external completion must not turn into a retry
+			// merely because reconciliation happened after the Action deadline.
+			if exhausted(node.Remaining) || (!recovered && exhausted(node.ActionRemaining)) {
+				n.Response = Response{Result: Result{At: c.State.MeasuredAt, Error: Timeout}}
+			}
+			if n.Wait == nil && node.Remaining != nil {
+				c.setDeadline(n.RunID, c.State.MeasuredAt.Add(*node.Remaining))
+			}
+		}
 		if n.Wait != nil && w.Phase == Running {
 			c.graph.SetWaiting(n.RunID, true)
 			if c.State.Waits == nil {
 				c.State.Waits = map[string]store.WaitState{}
 			}
-			c.State.Waits[n.RunID] = *n.Wait
+			wait := *n.Wait
+			if d := s.Graph.Nodes[w.Run.NodeID].WaitTimeout; d > 0 {
+				end := c.State.MeasuredAt.Add(d)
+				if wait.Deadline == nil || end.Before(*wait.Deadline) {
+					wait.Deadline = &end
+				}
+			}
+			c.State.Waits[n.RunID] = wait
 			a.Status = string(Waiting)
 			return s.save(ctx, c, a, "attempt_waiting", nil)
 		}
 		if n.Result.At.IsZero() {
-			n.Result.At = time.Now()
+			n.Result.At = c.State.MeasuredAt
 		}
 		change := c.graph.Complete(s.Graph, n.RunID, n.Result)
 		if change.Copies > 0 {
