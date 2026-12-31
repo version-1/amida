@@ -1,4 +1,3 @@
-import { Details } from "./Details";
 import { useEffect, useState } from "react";
 import Ajv from "ajv/dist/2020";
 import { parse } from "yaml";
@@ -18,6 +17,7 @@ import {
   type Snapshot,
 } from "./api";
 import s from "./Runs.module.css";
+import { Details } from "./Details";
 
 const graph = z.object({
   nodes: z.array(
@@ -361,18 +361,20 @@ export function Monitor({
       <h2>Node progress</h2>
       {statuses.map(([name, status]) => (
         <div className={s.progress} key={name} data-status={status}>
-          <button
-            type="button"
-            aria-pressed={selection === name}
-            onClick={() => select(selection === name ? "" : name)}
-          >
-            {name}
-          </button>
+          <strong>{name}</strong>
           <span>{status}</span>
           <small>
             {run?.waitReasons?.[name] ??
               (status === "waiting" ? "Waiting reason unavailable" : "")}
           </small>
+          <button
+            type="button"
+            aria-label={`Inspect ${name}`}
+            aria-pressed={selection === name}
+            onClick={() => select(selection === name ? "" : name)}
+          >
+            Inspect
+          </button>
         </div>
       ))}
       {run && (

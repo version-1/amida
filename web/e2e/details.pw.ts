@@ -105,7 +105,9 @@ test("Run stays open across conversation, retries and missing logs", async ({
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await page.getByRole("button", { name: /r1 · succeeded/ }).click();
   const monitor = page.getByLabel("Run monitor");
-  await monitor.getByRole("button", { name: "build", exact: true }).click();
+  await monitor
+    .getByRole("button", { name: "Inspect build", exact: true })
+    .click();
   await expect(monitor.getByRole("tabpanel")).toContainText("end of output");
   await monitor.getByRole("tab", { name: "Conversation" }).click();
   await expect(page.getByRole("tab", { name: "Run · r1" })).toHaveAttribute(
@@ -123,7 +125,9 @@ test("Run stays open across conversation, retries and missing logs", async ({
   await expect(monitor).toContainText("Log unavailable");
   await expect(monitor).not.toContainText("private error");
   await expect(monitor.getByLabel("Execution logs")).not.toContainText("a2");
-  await monitor.getByRole("button", { name: "check", exact: true }).click();
+  await monitor
+    .getByRole("button", { name: "Inspect check", exact: true })
+    .click();
   await expect(monitor.getByRole("combobox")).toHaveValue("a3");
   await expect(monitor).not.toContainText("timeout");
 });
