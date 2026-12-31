@@ -23,8 +23,12 @@ type Outcome struct {
 	Text   string
 }
 
+func (r *TurnResult) Matches(e Event) bool {
+	return !r.done && r.Scope == e.Scope && r.Generation == e.Generation && r.AttemptID == e.AttemptID
+}
+
 func (r *TurnResult) Accept(e Event) (Outcome, bool) {
-	if r.done || r.Scope != e.Scope || r.Generation != e.Generation || r.AttemptID != e.AttemptID {
+	if !r.Matches(e) {
 		return Outcome{}, false
 	}
 	switch e.Method {

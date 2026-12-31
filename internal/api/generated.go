@@ -82,6 +82,30 @@ type Artifact struct {
 	Size      int64                `json:"size"`
 }
 
+// AttemptHistory defines model for AttemptHistory.
+type AttemptHistory struct {
+	AttemptId  string     `json:"attemptId"`
+	Effort     string     `json:"effort"`
+	Failure    string     `json:"failure"`
+	FinishedAt *time.Time `json:"finishedAt"`
+	Generation int64      `json:"generation"`
+	GraphRunId string     `json:"graphRunId"`
+	Model      string     `json:"model"`
+	NodeRunId  string     `json:"nodeRunId"`
+	StartedAt  time.Time  `json:"startedAt"`
+	Status     string     `json:"status"`
+	ThreadId   string     `json:"threadId"`
+	TurnId     string     `json:"turnId"`
+
+	// Usage Only usage attributed to this Turn. Null indicates unknown.
+	Usage struct {
+		CachedInputTokens     *int64 `json:"cachedInputTokens"`
+		InputTokens           *int64 `json:"inputTokens"`
+		OutputTokens          *int64 `json:"outputTokens"`
+		ReasoningOutputTokens *int64 `json:"reasoningOutputTokens"`
+	} `json:"usage"`
+}
+
 // CodexModel defines model for CodexModel.
 type CodexModel struct {
 	Efforts []string `json:"efforts"`
@@ -405,6 +429,12 @@ type ServerInterface interface {
 	// (GET /api/v1/runs/{id}/history)
 	GetRunHistory(w http.ResponseWriter, r *http.Request, id RunId)
 
+	// (GET /api/v1/runs/{id}/history/attempts)
+	ListRunAttempts(w http.ResponseWriter, r *http.Request, id RunId)
+
+	// (GET /api/v1/runs/{id}/history/attempts/{attemptId}/log)
+	DownloadAttemptLog(w http.ResponseWriter, r *http.Request, id RunId, attemptId string)
+
 	// (GET /api/v1/secrets)
 	ListSecrets(w http.ResponseWriter, r *http.Request)
 
@@ -550,6 +580,16 @@ func (_ Unimplemented) StreamRunEvents(w http.ResponseWriter, r *http.Request, i
 
 // (GET /api/v1/runs/{id}/history)
 func (_ Unimplemented) GetRunHistory(w http.ResponseWriter, r *http.Request, id RunId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/runs/{id}/history/attempts)
+func (_ Unimplemented) ListRunAttempts(w http.ResponseWriter, r *http.Request, id RunId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/runs/{id}/history/attempts/{attemptId}/log)
+func (_ Unimplemented) DownloadAttemptLog(w http.ResponseWriter, r *http.Request, id RunId, attemptId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1444,6 +1484,81 @@ func (siw *ServerInterfaceWrapper) GetRunHistory(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListRunAttempts operation middleware
+func (siw *ServerInterfaceWrapper) ListRunAttempts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRunAttempts(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadAttemptLog operation middleware
+func (siw *ServerInterfaceWrapper) DownloadAttemptLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attemptId" -------------
+	var attemptId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", chi.URLParam(r, "attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadAttemptLog(w, r, id, attemptId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSecrets operation middleware
 func (siw *ServerInterfaceWrapper) ListSecrets(w http.ResponseWriter, r *http.Request) {
 
@@ -1800,6 +1915,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/runs/{id}/history", wrapper.GetRunHistory)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/runs/{id}/history/attempts", wrapper.ListRunAttempts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/runs/{id}/history/attempts/{attemptId}/log", wrapper.DownloadAttemptLog)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/secrets", wrapper.ListSecrets)

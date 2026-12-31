@@ -17,6 +17,7 @@ import (
 
 type Settings struct{ Model, Effort string }
 type TurnRequest struct {
+	Diagnostics    *Diagnostics
 	AttemptID, Cwd string
 	Action         Settings
 	Input          []json.RawMessage
@@ -77,7 +78,7 @@ type ActiveTurn struct {
 // Complete is called after the dispatcher has persisted the terminal outcome.
 func (a *ActiveTurn) Complete(ctx context.Context) error { return a.finish(ctx) }
 
-func (s *Supervisor) StartTurn(ctx context.Context, db *store.Store, key store.SessionKey, r TurnRequest, checkpoint func() error) (*ActiveTurn, error) {
+func (s *Supervisor) StartTurn(ctx context.Context, db *store.Store, key store.SessionKey, r TurnRequest, checkpoint func() error) (result *ActiveTurn, err error) {
 	if checkpoint == nil || key.InstanceID == "" || key.SessionKey == "" || !filepath.IsAbs(r.Cwd) || len(r.Input) == 0 {
 		return nil, ErrConfiguration
 	}
@@ -134,6 +135,16 @@ func (s *Supervisor) StartTurn(ctx context.Context, db *store.Store, key store.S
 		}
 		release()
 		return nil
+	}
+	if d := r.Diagnostics; d != nil {
+		if err = d.begin(durable, db, r); err != nil {
+			return nil, errors.Join(err, finish(durable))
+		}
+		defer func() {
+			if !active {
+				err = errors.Join(err, d.Finish(durable, "failed", "start"))
+			}
+		}()
 	}
 	effort, _ := json.Marshal(settings.Effort)
 	params := generated.TurnStartParams{ThreadID: session.ThreadID, Cwd: &r.Cwd, Model: &settings.Model, Effort: effort, Input: r.Input, OutputSchema: r.OutputSchema}

@@ -433,6 +433,75 @@ export const listRunsDefaultResponse = zod.object({
   message: zod.string().min(1),
 });
 
+export const listRunAttemptsPathIdRegExp = new RegExp("^[A-Za-z0-9_-]+$");
+
+export const listRunAttemptsParams = zod.object({
+  id: zod.string().regex(listRunAttemptsPathIdRegExp),
+});
+
+export const listRunAttempts200ResponseUsageInputTokensMin = 0;
+
+export const listRunAttempts200ResponseUsageOutputTokensMin = 0;
+
+export const listRunAttempts200ResponseUsageCachedInputTokensMin = 0;
+
+export const listRunAttempts200ResponseUsageReasoningOutputTokensMin = 0;
+
+export const listRunAttempts200ResponseItem = zod.object({
+  attemptId: zod.string(),
+  graphRunId: zod.string(),
+  nodeRunId: zod.string(),
+  threadId: zod.string(),
+  turnId: zod.string(),
+  generation: zod.number(),
+  model: zod.string(),
+  effort: zod.string(),
+  startedAt: zod.string().datetime({}),
+  finishedAt: zod.string().datetime({}).nullable(),
+  status: zod.string(),
+  failure: zod.string(),
+  usage: zod
+    .object({
+      inputTokens: zod
+        .number()
+        .min(listRunAttempts200ResponseUsageInputTokensMin)
+        .nullable(),
+      outputTokens: zod
+        .number()
+        .min(listRunAttempts200ResponseUsageOutputTokensMin)
+        .nullable(),
+      cachedInputTokens: zod
+        .number()
+        .min(listRunAttempts200ResponseUsageCachedInputTokensMin)
+        .nullable(),
+      reasoningOutputTokens: zod
+        .number()
+        .min(listRunAttempts200ResponseUsageReasoningOutputTokensMin)
+        .nullable(),
+    })
+    .describe("Only usage attributed to this Turn. Null indicates unknown."),
+});
+export const listRunAttempts200Response = zod.array(
+  listRunAttempts200ResponseItem,
+);
+
+export const listRunAttemptsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const downloadAttemptLogPathIdRegExp = new RegExp("^[A-Za-z0-9_-]+$");
+
+export const downloadAttemptLogParams = zod.object({
+  id: zod.string().regex(downloadAttemptLogPathIdRegExp),
+  attemptId: zod.string(),
+});
+
+export const downloadAttemptLogDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
 export const getRunHistoryPathIdRegExp = new RegExp("^[A-Za-z0-9_-]+$");
 
 export const getRunHistoryParams = zod.object({

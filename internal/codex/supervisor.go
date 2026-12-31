@@ -6,9 +6,12 @@ import (
 	"os/exec"
 	"sync"
 	"time"
+
+	"github.com/version-1/amida/internal/project"
 )
 
 type Supervisor struct {
+	mask      *project.Mask
 	sessions  sync.Map // store.SessionKey -> completion channel
 	mu        sync.Mutex
 	status    Status
@@ -22,8 +25,10 @@ type Supervisor struct {
 	delay     time.Duration
 }
 
-func NewSupervisor() *Supervisor {
-	return &Supervisor{
+func NewSupervisor() *Supervisor { return NewSupervisorWithMask(new(project.Mask)) }
+
+func NewSupervisorWithMask(mask *project.Mask) *Supervisor {
+	return &Supervisor{mask: mask,
 		status:  Status{State: "idle"},
 		command: func() *exec.Cmd { return exec.Command("codex", "app-server") },
 		delay:   time.Second,

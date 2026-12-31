@@ -4,6 +4,10 @@
 
 package db
 
+import (
+	"database/sql"
+)
+
 type Artifact struct {
 	InstanceID string
 	ID         string
@@ -19,6 +23,25 @@ type ArtifactInput struct {
 	ArtifactID string
 	Ordinal    int64
 	InputID    string
+}
+
+type AttemptHistory struct {
+	AttemptID  string
+	InstanceID string
+	RunID      string
+	GraphRunID string
+	NodeRunID  string
+	StartedAt  string
+	FinishedAt sql.NullString
+	Status     string
+	Failure    string
+	Usage      string
+}
+
+type AttemptLine struct {
+	Position  int64
+	AttemptID string
+	Line      string
 }
 
 type CodexAttempt struct {

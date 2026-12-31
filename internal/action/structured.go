@@ -104,12 +104,14 @@ type AgentRun struct {
 
 type AgentTurn struct {
 	*codex.ActiveTurn
-	events  codex.TurnResult
-	plan    *AgentPlan
-	files   *artifact.Service
-	work    workspace.Workspace
-	source  artifact.Output
-	secrets map[string]string
+	events        codex.TurnResult
+	diagnostics   *codex.Diagnostics
+	diagnosticErr error
+	plan          *AgentPlan
+	files         *artifact.Service
+	work          workspace.Workspace
+	source        artifact.Output
+	secrets       map[string]string
 }
 
 // StartAgent resolves transient inputs again for each attempt. The dispatcher
@@ -142,6 +144,8 @@ func (e Executor) StartAgent(ctx context.Context, p *AgentPlan, run AgentRun, se
 	}
 	a.Session = p.session
 	a.Turn = codex.TurnRequest{AttemptID: a.Turn.AttemptID, Cwd: t.work.Path(), Action: p.settings, Input: []json.RawMessage{item}, OutputSchema: bytes.Clone(p.schema)}
+	t.diagnostics = server.Diagnostics(t.source.RunKey, a.GraphRunID, a.NodeRunID, secrets)
+	a.Turn.Diagnostics = t.diagnostics
 	t.ActiveTurn, err = a.Start(ctx, server, db, checkpoint)
 	if err != nil {
 		return nil, err
@@ -199,6 +203,28 @@ type AgentResult struct {
 
 // Accept returns exactly one classified result for the retry decision.
 func (t *AgentTurn) Accept(ctx context.Context, event codex.Event) (AgentResult, bool) {
+	durable := context.WithoutCancel(ctx)
+	if t.diagnostics != nil && t.events.Matches(event) && t.diagnosticErr == nil {
+		t.diagnosticErr = t.diagnostics.Record(durable, event)
+	}
+	result, done := t.accept(ctx, event)
+	if done && t.diagnostics != nil {
+		status := "succeeded"
+		if result.Canceled {
+			status = "cancelled"
+		} else if result.Failure != "" {
+			status = "failed"
+		}
+		t.diagnosticErr = errors.Join(t.diagnosticErr, t.diagnostics.Finish(durable, status, string(result.Failure)))
+	}
+	return result, done
+}
+
+func (t *AgentTurn) Complete(ctx context.Context) error {
+	return errors.Join(t.diagnosticErr, t.ActiveTurn.Complete(ctx))
+}
+
+func (t *AgentTurn) accept(ctx context.Context, event codex.Event) (AgentResult, bool) {
 	out, done := t.events.Accept(event)
 	if !done {
 		return AgentResult{}, false
