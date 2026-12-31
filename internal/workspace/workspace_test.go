@@ -137,7 +137,7 @@ func onlyRoot(t *testing.T, w Workspace) {
 }
 
 func TestEscapingLinks(t *testing.T) {
-	for _, kind := range []string{"absolute", "relative", "chain"} {
+	for _, kind := range []string{"absolute", "relative", "reentry", "chain"} {
 		t.Run(kind, func(t *testing.T) {
 			w := create(t, t.TempDir(), "instance", "run")
 			write(t, w, "file", "original")
@@ -145,6 +145,10 @@ func TestEscapingLinks(t *testing.T) {
 			switch kind {
 			case "absolute":
 				target = filepath.Join(w.Path(), "file")
+			case "reentry":
+				// The first staged copy is named 0. The target exists, but
+				// reaching it requires leaving the copy and entering it again.
+				target = "../0/file"
 			case "chain":
 				check(t, os.Symlink("../root", filepath.Join(w.Path(), "alias")))
 				target = "alias/file"
