@@ -269,6 +269,7 @@ export const listWorkflows200ResponseVersionMultipleOf = 1;
 export const listWorkflows200ResponseItem = zod.object({
   projectId: zod.string().regex(listWorkflows200ResponseProjectIdRegExp),
   workflowId: zod.string().regex(listWorkflows200ResponseWorkflowIdRegExp),
+  path: zod.string().optional(),
   version: zod
     .number()
     .min(1)
@@ -319,6 +320,7 @@ export const startRun201Response = zod.object({
   workflow: zod.object({
     projectId: zod.string().regex(startRun201ResponseWorkflowProjectIdRegExp),
     workflowId: zod.string().regex(startRun201ResponseWorkflowWorkflowIdRegExp),
+    path: zod.string().optional(),
     version: zod
       .number()
       .min(1)
@@ -332,9 +334,83 @@ export const startRun201Response = zod.object({
     .max(startRun201ResponseEventPositionMax)
     .multipleOf(startRun201ResponseEventPositionMultipleOf)
     .describe("Zero before the first event."),
+  output: zod.record(zod.string(), zod.unknown()).optional(),
+  nodes: zod.record(zod.string(), zod.string()).optional(),
 });
 
 export const startRunDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const listRuns200ResponseRunIdRegExp = new RegExp("^[A-Za-z0-9_-]+$");
+export const listRuns200ResponseWorkflowProjectIdRegExp = new RegExp(
+  "^[A-Za-z0-9_-]+$",
+);
+export const listRuns200ResponseWorkflowWorkflowIdRegExp = new RegExp(
+  "^[A-Za-z0-9_-]+$",
+);
+export const listRuns200ResponseWorkflowVersionMax = 9007199254740991;
+export const listRuns200ResponseWorkflowVersionMultipleOf = 1;
+
+export const listRuns200ResponseEventPositionMin = 0;
+export const listRuns200ResponseEventPositionMax = 9007199254740991;
+export const listRuns200ResponseEventPositionMultipleOf = 1;
+
+export const listRuns200ResponseItem = zod.object({
+  runId: zod.string().regex(listRuns200ResponseRunIdRegExp),
+  workflow: zod.object({
+    projectId: zod.string().regex(listRuns200ResponseWorkflowProjectIdRegExp),
+    workflowId: zod.string().regex(listRuns200ResponseWorkflowWorkflowIdRegExp),
+    path: zod.string().optional(),
+    version: zod
+      .number()
+      .min(1)
+      .max(listRuns200ResponseWorkflowVersionMax)
+      .multipleOf(listRuns200ResponseWorkflowVersionMultipleOf),
+  }),
+  status: zod.string().min(1),
+  eventPosition: zod
+    .number()
+    .min(listRuns200ResponseEventPositionMin)
+    .max(listRuns200ResponseEventPositionMax)
+    .multipleOf(listRuns200ResponseEventPositionMultipleOf)
+    .describe("Zero before the first event."),
+  output: zod.record(zod.string(), zod.unknown()).optional(),
+  nodes: zod.record(zod.string(), zod.string()).optional(),
+});
+export const listRuns200Response = zod.array(listRuns200ResponseItem);
+
+export const listRunsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const getRunHistoryPathIdRegExp = new RegExp("^[A-Za-z0-9_-]+$");
+
+export const getRunHistoryParams = zod.object({
+  id: zod.string().regex(getRunHistoryPathIdRegExp),
+});
+
+export const getRunHistory200ResponsePositionMin = 0;
+export const getRunHistory200ResponsePositionMax = 9007199254740991;
+export const getRunHistory200ResponsePositionMultipleOf = 1;
+
+export const getRunHistory200ResponseItem = zod.object({
+  position: zod
+    .number()
+    .min(getRunHistory200ResponsePositionMin)
+    .max(getRunHistory200ResponsePositionMax)
+    .multipleOf(getRunHistory200ResponsePositionMultipleOf)
+    .describe("Zero before the first event."),
+  kind: zod.string(),
+  nodeRunId: zod.string().optional(),
+  attemptId: zod.string().optional(),
+  status: zod.string().optional(),
+});
+export const getRunHistory200Response = zod.array(getRunHistory200ResponseItem);
+
+export const getRunHistoryDefaultResponse = zod.object({
   code: zod.string().min(1),
   message: zod.string().min(1),
 });
@@ -364,6 +440,7 @@ export const getRun200Response = zod.object({
   workflow: zod.object({
     projectId: zod.string().regex(getRun200ResponseWorkflowProjectIdRegExp),
     workflowId: zod.string().regex(getRun200ResponseWorkflowWorkflowIdRegExp),
+    path: zod.string().optional(),
     version: zod
       .number()
       .min(1)
@@ -377,6 +454,8 @@ export const getRun200Response = zod.object({
     .max(getRun200ResponseEventPositionMax)
     .multipleOf(getRun200ResponseEventPositionMultipleOf)
     .describe("Zero before the first event."),
+  output: zod.record(zod.string(), zod.unknown()).optional(),
+  nodes: zod.record(zod.string(), zod.string()).optional(),
 });
 
 export const getRunDefaultResponse = zod.object({
@@ -411,6 +490,7 @@ export const cancelRun202Response = zod.object({
     workflowId: zod
       .string()
       .regex(cancelRun202ResponseWorkflowWorkflowIdRegExp),
+    path: zod.string().optional(),
     version: zod
       .number()
       .min(1)
@@ -424,6 +504,8 @@ export const cancelRun202Response = zod.object({
     .max(cancelRun202ResponseEventPositionMax)
     .multipleOf(cancelRun202ResponseEventPositionMultipleOf)
     .describe("Zero before the first event."),
+  output: zod.record(zod.string(), zod.unknown()).optional(),
+  nodes: zod.record(zod.string(), zod.string()).optional(),
 });
 
 export const cancelRunDefaultResponse = zod.object({

@@ -21,12 +21,17 @@ import (
 	"github.com/version-1/amida/internal/project"
 )
 
-func handler(ctx context.Context, app *codex.Supervisor, assets fs.FS, access *api.Access, config Config) http.Handler {
+type routes struct {
+	http.Handler
+	stop func()
+}
+
+func handler(ctx context.Context, app *codex.Supervisor, assets fs.FS, access *api.Access, config Config) routes {
 	router := chi.NewRouter()
 	router.Use(access.Local)
-	api.RegisterWithCodex(router, access, config.OwnsRun, config.Projects, ctx, app)
+	stop := api.RegisterWithCodex(router, access, config.OwnsRun, config.Projects, ctx, app)
 	router.Get("/*", http.FileServerFS(assets).ServeHTTP)
-	return router
+	return routes{router, stop}
 }
 
 type Config struct {
@@ -72,8 +77,10 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config C
 	app.Start(ctx)
 	defer func() { result = errors.Join(result, app.Stop()) }()
 
+	h := handler(ctx, app, assets, access, config)
+	defer h.stop()
 	server := &http.Server{
-		Handler:           handler(ctx, app, assets, access, config),
+		Handler:           h,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       time.Minute,

@@ -272,6 +272,32 @@ paths:
       responses:
         '201': { $ref: '#/components/responses/RunSnapshot' }
         default: { $ref: '#/components/responses/Error' }
+  /api/v1/runs:
+    get:
+      operationId: listRuns
+      responses:
+        '200':
+          description: Runs of the authenticated instance
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Run' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/runs/{id}/history:
+    get:
+      operationId: getRunHistory
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: Committed changes in position order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RunChange' }
+        default: { $ref: '#/components/responses/Error' }
   /api/v1/runs/{id}:
     get:
       operationId: getRun
@@ -542,6 +568,7 @@ components:
       properties:
         projectId: { $ref: '#/components/schemas/ProjectId' }
         workflowId: { $ref: '#/components/schemas/WorkflowId' }
+        path: { type: string }
         version: { $ref: '#/components/schemas/Version' }
     Run:
       type: object
@@ -551,6 +578,19 @@ components:
         workflow: { $ref: '#/components/schemas/Workflow' }
         status: { type: string, minLength: 1 }
         eventPosition: { $ref: '#/components/schemas/EventPosition' }
+        output: { type: object, additionalProperties: true }
+        nodes:
+          type: object
+          additionalProperties: { type: string }
+    RunChange:
+      type: object
+      required: [position, kind]
+      properties:
+        position: { $ref: '#/components/schemas/EventPosition' }
+        kind: { type: string }
+        nodeRunId: { type: string }
+        attemptId: { type: string }
+        status: { type: string }
     RunEvent:
       type: object
       required: [runId, eventId, type, version, payload]
