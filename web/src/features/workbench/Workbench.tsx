@@ -40,8 +40,8 @@ function Editor({ tab, edit, draft, update }: {
       }}>
       <label style={{ transform: "translate(" + x + "px," + y + "px) scale(" + zoom / 100 + ")" }}>
         {view.workflow ? view.name.value : tab.title}
-        {view.workflow && <textarea aria-label="Draft" placeholder="Add a workflow description…" value={view.description.value}
-          onChange={e => update(tab.file, change(draft, view.description, e.target.value))} />}
+        <textarea hidden={!view.workflow} disabled={!view.workflow} aria-label="Draft" placeholder="Add a workflow description…" value={view.description.value}
+          onChange={e => update(tab.file, change(draft, view.description, e.target.value))} />
       </label>
     </div>
   </>;
@@ -58,7 +58,8 @@ function Session({ workspace, status, grid, settings }: {
   workspace: ReturnType<typeof useWorkspace>; status: string; grid: boolean; settings: ReactNode;
 }) {
   const { store } = workspace;
-  const { tabs, files, update, create, edit, remove } = useStore(store);
+  const { tabs: documents, files, update, create, edit, remove } = useStore(store);
+  const tabs = documents.map(tab => ({ ...tab, draft: isDirty(files[tab.file]) }));
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const position = "amida:active:" + workspace.instance;
@@ -67,7 +68,14 @@ function Session({ workspace, status, grid, settings }: {
   }, []);
   const active = tabs.find(tab => pathname === "/" + tab.id);
   const [special, setSpecial] = useState<string[]>([]);
-  const [modal, setModal] = useState<"commands" | DocumentTab>();
+  const [modal, showModal] = useState<"commands" | DocumentTab>();
+  function setModal(next?: "commands" | DocumentTab) {
+    if (next && next !== "commands" && tabs.some(t => t.file === next.file && t.id !== next.id)) {
+      close(next.id);
+      return;
+    }
+    showModal(next);
+  }
   const { pane, toggle, visible, dismiss } = usePanels();
   const open = (id: string) => {
     dismiss();
@@ -152,9 +160,9 @@ function Session({ workspace, status, grid, settings }: {
                   if (pathname === "/" + item.id) node?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
                 }}
                 onClick={() => open(item.id)}>
-                {item.title}{tab && isDirty(files[tab.file]) && <span aria-label="Unsaved">●</span>}
+                {item.title}{tab?.draft && <span aria-label="Unsaved">●</span>}
               </button>
-              <button aria-label={"Close " + item.title} onClick={() => tab && isDirty(files[tab.file]) && !tabs.some(t => t.file === tab.file && t !== tab) ? setModal(tab) : close(item.id)}><X /></button>
+              <button aria-label={"Close " + item.title} onClick={() => tab?.draft ? setModal(tab) : close(item.id)}><X /></button>
             </div>;
           })}
         </div>
@@ -168,8 +176,8 @@ function Session({ workspace, status, grid, settings }: {
         {pane("Panel", <>
           <div className={s.row}>{["Logs", "Output", "Problems"].map(name =>
             <button key={name} aria-pressed={name === channel} onClick={() => setChannel(name)}>{name}</button>)}</div>
-          {channel === "Logs" && workspace.lastRun && <p>{workspace.lastRun}</p>}
           <p>{channel === "Logs" ? "Connection · " + status : "No " + channel.toLowerCase()}</p>
+          {channel === "Logs" && workspace.lastRun && <p>{workspace.lastRun}</p>}
         </>)}
       </div>
       {pane("Inspector", <><h2>Inspector</h2><p>{active?.selection ?? "Nothing selected"}</p>

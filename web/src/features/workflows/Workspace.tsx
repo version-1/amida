@@ -87,8 +87,8 @@ export function Explorer({ workspace, store, open }: Props) {
       <option value="">Select project</option>
       {projects.data.map(p => <option key={p.instanceId} value={p.instanceId}>{p.path}</option>)}
     </select>}
-    {instance && <button onClick={() => files.refetch()}>Refresh files</button>}
-    {files.data?.map(({ path }) => <button key={path} onClick={() => load.mutate(path, { onSuccess: base => show(path, base) })}>{path}</button>)}
+    {instance && <button type="button" onClick={() => files.refetch()}>Refresh files</button>}
+    {files.data?.map(({ path }) => <button type="button" key={path} onClick={() => load.mutate(path, { onSuccess: base => show(path, base) })}>{path}</button>)}
     {error && <p role="alert">{error}</p>}
     {(files.error || load.error) && <p role="alert">Could not open project files.</p>}
   </div>;
@@ -155,9 +155,9 @@ export function Inspector({ workspace, store, open, tab }: Props & { tab: Docume
     {!base.version ? <label>Workflow file<input placeholder="workflows/example.yaml" value={path} disabled={write.isPending}
       onChange={e => update(file, { ...draft, path: e.target.value })} /></label> : <code>{path}</code>}
     <div>
-      <button className={s.save} disabled={!instance || !dirty(draft) || write.isPending || !!conflict}
+      <button type="button" className={s.save} disabled={!instance || !dirty(draft) || write.isPending || !!conflict}
         onClick={() => write.mutate(draft)}>Save</button>
-      {base.version && <button onClick={() => disk.refetch()}>Check disk</button>}
+      {base.version && <button type="button" onClick={() => disk.refetch()}>Check disk</button>}
     </div>
     {!instance && <p>Select a project in the sidebar to save.</p>}
     {write.error && <p role="alert">{write.error.message} Draft retained.</p>}
@@ -166,7 +166,7 @@ export function Inspector({ workspace, store, open, tab }: Props & { tab: Docume
       <strong>File changed on disk</strong>
       <label>Local draft<textarea readOnly value={preview(draft)} /></label>
       <label>Disk version<textarea readOnly value={disk.data.content} /></label>
-      <button onClick={() => {
+      <button type="button" onClick={() => {
         if (!window.confirm("Discard local edits and reopen the disk version?")) return;
         try { inspect({ ...draft, base: disk.data, edits: {} }, []); } catch { setError("Invalid disk version."); return; }
         const state = store.getState();
@@ -178,12 +178,12 @@ export function Inspector({ workspace, store, open, tab }: Props & { tab: Docume
       }}>Use disk version</button>
     </section>}
     {error && <p role="alert">{error}</p>}
-    {children.map(({ id, action }, index) => action.inline ?
-      <button key={id} onClick={() => {
+    {children.map(({ id, action: { inline, shared: reference } }, index) => inline ?
+      <button type="button" key={id} onClick={() => {
         const child = [...graph, "nodes", index, "action", "inline"];
         try { inspect(draft, child); } catch { setError("Invalid child graph."); return; }
         open(openTab(file, id, child));
       }}>Child · {id}</button> :
-      action.shared && <button key={id} onClick={() => shared.mutate(action.shared!.path, { onSuccess: (base, path) => show(path, base) })}>Shared · {id}</button>)}
+      reference && <button type="button" key={id} onClick={() => shared.mutate(reference.path, { onSuccess: (base, path) => show(path, base) })}>Shared · {id}</button>)}
   </div>;
 }
