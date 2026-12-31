@@ -24,7 +24,7 @@ func (s *Store) RecordArtifact(ctx context.Context, a Artifact) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	q := db.New(tx)
 	run, err := q.ReadRun(ctx, db.ReadRunParams{InstanceID: a.InstanceID.String(), ID: a.RunID.String()})
 	if err != nil {

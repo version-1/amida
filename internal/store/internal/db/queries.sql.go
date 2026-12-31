@@ -260,9 +260,15 @@ const instanceByPath = `-- name: InstanceByPath :one
 SELECT id, project_id, path FROM instances WHERE path = ?
 `
 
-func (q *Queries) InstanceByPath(ctx context.Context, path string) (Instance, error) {
+type InstanceByPathRow struct {
+	ID        string
+	ProjectID string
+	Path      string
+}
+
+func (q *Queries) InstanceByPath(ctx context.Context, path string) (InstanceByPathRow, error) {
 	row := q.db.QueryRowContext(ctx, instanceByPath, path)
-	var i Instance
+	var i InstanceByPathRow
 	err := row.Scan(&i.ID, &i.ProjectID, &i.Path)
 	return i, err
 }

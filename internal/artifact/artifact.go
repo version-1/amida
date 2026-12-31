@@ -44,17 +44,17 @@ func (s *Service) directory(path string, create bool) (*os.Root, error) {
 	for _, part := range strings.Split(filepath.ToSlash(path), "/") {
 		if create {
 			if err := root.Mkdir(part, 0700); err != nil && !errors.Is(err, fs.ErrExist) {
-				root.Close()
+				_ = root.Close()
 				return nil, err
 			}
 		}
 		info, err := root.Lstat(part)
 		if err != nil || !info.IsDir() {
-			root.Close()
+			_ = root.Close()
 			return nil, errUnsafe
 		}
 		child, err := root.OpenRoot(part)
-		root.Close()
+		_ = root.Close()
 		if err != nil {
 			return nil, err
 		}
@@ -100,7 +100,7 @@ func regular(root *os.Root, path string) (*os.File, error) {
 	}
 	after, err := f.Stat()
 	if err != nil || !os.SameFile(before, after) || after.Sys().(*syscall.Stat_t).Nlink != 1 {
-		f.Close()
+		_ = f.Close()
 		return nil, errUnsafe
 	}
 	return f, nil
@@ -130,12 +130,12 @@ func (s *Service) Register(ctx context.Context, w workspace.Workspace, out Outpu
 	if err != nil {
 		return zero, err
 	}
-	defer work.Close()
+	defer func() { _ = work.Close() }()
 	src, err := regular(work, out.Path)
 	if err != nil {
 		return zero, err
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	id, err := uuid.NewRandom()
 	if err != nil {
 		return zero, err
@@ -144,7 +144,7 @@ func (s *Service) Register(ctx context.Context, w workspace.Workspace, out Outpu
 	if err != nil {
 		return zero, err
 	}
-	defer parent.Close()
+	defer func() { _ = parent.Close() }()
 	if err = parent.Mkdir(id.String(), 0700); err != nil {
 		return zero, err
 	}
@@ -180,14 +180,14 @@ func (s *Service) Open(ctx context.Context, instance, id uuid.UUID) (io.ReadClos
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	file, err := regular(root, "content")
 	if err != nil {
 		return nil, err
 	}
 	info, err := file.Stat()
 	if err != nil || info.Size() != a.Size {
-		file.Close()
+		_ = file.Close()
 		return nil, errUnsafe
 	}
 	return file, nil
@@ -198,12 +198,12 @@ func (s *Service) Copy(ctx context.Context, key store.RunKey, id uuid.UUID, w wo
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	work, err := s.work(key, w)
 	if err != nil {
 		return err
 	}
-	defer work.Close()
+	defer func() { _ = work.Close() }()
 	_, err = copyNew(work, path, file, 0600)
 	return err
 }
@@ -214,7 +214,7 @@ func (s *Service) Unreferenced(ctx context.Context, instance uuid.UUID) ([]uuid.
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		return nil, err

@@ -5,16 +5,28 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/version-1/amida/internal/project"
 )
 
-type server struct{ ArtifactRoutes }
+type server struct {
+	projects
+	ArtifactRoutes
+}
 
 func Register(router chi.Router) {
-	RegisterWithArtifacts(router, ArtifactRoutes{})
+	register(router, server{})
 }
 
 func RegisterWithArtifacts(router chi.Router, artifacts ArtifactRoutes) {
-	HandlerWithOptions(server{artifacts}, ChiServerOptions{
+	register(router, server{ArtifactRoutes: artifacts})
+}
+
+func RegisterWithProjects(router chi.Router, service project.Service, access ProjectAccess) {
+	register(router, server{projects: projects{service, access}})
+}
+
+func register(router chi.Router, s server) {
+	HandlerWithOptions(s, ChiServerOptions{
 		BaseRouter: router,
 		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
 			writeJSON(w, http.StatusBadRequest, ApiError{Code: "invalid_parameter", Message: err.Error()})
@@ -31,7 +43,7 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 		return
 	}
 	w.WriteHeader(status)
-	w.Write(body)
+	_, _ = w.Write(body)
 }
 
 func (server) GetHealth(w http.ResponseWriter, _ *http.Request) {

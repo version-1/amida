@@ -39,6 +39,121 @@ paths:
             application/octet-stream:
               schema: { type: string, format: binary }
         default: { $ref: '#/components/responses/Error' }
+  /api/v1/navigation/{instance}:
+    get:
+      operationId: getNavigation
+      parameters:
+        - name: instance
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: q
+          in: query
+          description: Search text. Omit to return only unresolved notifications.
+          schema: { type: string }
+      responses:
+        '200':
+          description: Current targets in this instance
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/NavigationTarget' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/projects:
+    get:
+      operationId: recentProjects
+      responses:
+        '200':
+          description: Instances, most recently opened first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Profile' } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Directory' }
+      responses:
+        '200':
+          description: Local instance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/projects/register:
+    post:
+      operationId: registerProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Directory' }
+      responses:
+        '200':
+          description: Local instance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/projects/{instanceId}/reopen:
+    post:
+      operationId: reopenProject
+      parameters:
+        - name: instanceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Local instance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/projects/{instanceId}/settings:
+    put:
+      operationId: updateSettings
+      parameters:
+        - name: instanceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Settings' }
+      responses:
+        '200':
+          description: Local instance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/projects/{instanceId}/trust:
+    put:
+      operationId: updateTrust
+      parameters:
+        - name: instanceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Trust' }
+      responses:
+        '200':
+          description: Local instance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        default: { $ref: '#/components/responses/Error' }
   /api/v1/health:
     get:
       operationId: getHealth
@@ -118,6 +233,69 @@ paths:
             text/event-stream:
               schema: { $ref: '#/components/schemas/RunEvent' }
         default: { $ref: '#/components/responses/Error' }
+  /api/v1/projects/{instanceId}/files:
+    get:
+      operationId: listProjectFiles
+      parameters:
+        - { name: instanceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Available project files
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/FileEntry' } }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/projects/{instanceId}/file:
+    get:
+      operationId: getProjectFile
+      parameters:
+        - { name: instanceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: path, in: query, required: true, description: Path relative to .amida under workflows/ or graphs/, schema: { type: string } }
+      responses:
+        '200':
+          description: File contents and current version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectFile' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createProjectFile
+      parameters:
+        - { name: instanceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: path, in: query, required: true, description: Path relative to .amida under workflows/ or graphs/, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewFile' }
+      responses:
+        '200':
+          description: File contents and current version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectFile' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      operationId: updateProjectFile
+      parameters:
+        - { name: instanceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: path, in: query, required: true, description: Path relative to .amida under workflows/ or graphs/, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FileEdit' }
+      responses:
+        '200':
+          description: File contents and current version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectFile' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
     ArtifactId:
@@ -155,6 +333,41 @@ components:
         inputIds:
           type: array
           items: { type: string, format: uuid }
+    FileEntry:
+      type: object
+      required: [path, kind]
+      properties:
+        path: { type: string }
+        kind: { type: string, enum: [workflow, graph, markdown, schema] }
+    ProjectFile:
+      type: object
+      additionalProperties: false
+      required: [content, version]
+      properties:
+        content: { type: string }
+        version: { type: string, description: SHA-256 of the original bytes, pattern: '^[0-9a-f]{64}$' }
+    NewFile:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        content: { type: string }
+    FileEdit:
+      type: object
+      additionalProperties: false
+      required: [content, version]
+      properties:
+        content: { type: string }
+        version: { type: string, description: SHA-256 of the original bytes, pattern: '^[0-9a-f]{64}$' }
+    NavigationTarget:
+      type: object
+      required: [kind, id, name]
+      properties:
+        kind: { type: string, enum: [Workflow, Graph, Run, Artifact] }
+        id: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        notice: { type: string, enum: [Approval, Failed] }
+        approvalId: { type: string }
     ProjectId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
     WorkflowId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
     RunId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
@@ -196,3 +409,31 @@ components:
       properties:
         code: { type: string, minLength: 1 }
         message: { type: string, minLength: 1 }
+    Directory:
+      type: object
+      additionalProperties: false
+      required: [path]
+      properties:
+        path: { type: string, minLength: 1, description: Existing directory }
+    Trust:
+      type: object
+      additionalProperties: false
+      required: [trusted]
+      properties:
+        trusted: { type: boolean }
+    Settings:
+      type: object
+      additionalProperties: false
+      required: [model, effort]
+      properties:
+        model: { type: string, description: Empty to inherit }
+        effort: { type: string, enum: ['', none, minimal, low, medium, high, xhigh] }
+    Profile:
+      type: object
+      required: [projectId, instanceId, path, trusted, settings]
+      properties:
+        projectId: { type: string, format: uuid }
+        instanceId: { type: string, format: uuid }
+        path: { type: string }
+        trusted: { type: boolean }
+        settings: { $ref: '#/components/schemas/Settings' }

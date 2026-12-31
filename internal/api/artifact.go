@@ -73,7 +73,7 @@ func (a ArtifactRoutes) DownloadArtifact(w http.ResponseWriter, r *http.Request,
 		artifactMissing(w)
 		return
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", "attachment")
 	w.Header().Set("Cache-Control", "no-store")

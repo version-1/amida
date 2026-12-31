@@ -38,7 +38,7 @@ func open(ctx context.Context, dir string, files fs.FS) (*Store, error) {
 	}
 	conn.SetMaxOpenConns(1)
 	if err := initialize(ctx, conn, files); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, fmt.Errorf("initialize amida.db: %w", err)
 	}
 	return &Store{db: conn}, nil
