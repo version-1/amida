@@ -41,6 +41,14 @@
   margin: 12px 0;
   min-width: 0;
 }
+.dialog textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  resize: vertical;
+  font: inherit;
+}
+.dialog textarea,
 .dialog select {
   padding: 7px;
   background: var(--surface);

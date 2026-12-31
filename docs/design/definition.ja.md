@@ -18,7 +18,7 @@ YAML 1.2 または JSON の単一文書を、同じ JSON 値として検査す�
 | `agent` | `prompt` と `prompt_file` の一方、Node の `output` が必須。[Agent 契約](../architecture/codex/agent-action.ja.md)に従う |
 | `command` | `command` を実行し、`args` の各要素を独立した引数として渡す |
 | `http` | `method` と絶対 HTTP(S) URL の `url` を指定する |
-| `human` | `prompt` への応答を待つ。却下の応答も成功となる |
+| `human` | `prompt` への承認・却下を待つ。`input` を指定すると[テキスト回答](node.ja.md#human-の応答)を待つ |
 | `graph` | `inline` に Graph を埋め込むか、`shared` で参照する。Workspace は既定で継承する |
 
 `shared: {path: graphs/review/graph.yaml, version: v1}` のパスは Project の `.amida/` 起点とし、解決後もその配下に限る。ファイルは `$defs.graph` に適合する。版は必須で、`v1` などの固定版が見つからなければ開始しない。`latest` を明示した場合だけ開始時の最新版を選ぶ。入れ子も含めて内容を固定し、周回・再開時に再解決しない。プロンプトと外部スキーマの相対パスは定義ファイル起点とする。

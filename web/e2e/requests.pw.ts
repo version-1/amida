@@ -130,9 +130,11 @@ async function open(
           : r.fulfill({ status: 404 });
     }
     if (path.endsWith("/approvals"))
-      return r.fulfill({
-        json: state.pending && item !== approval ? [item] : [],
-      });
+      return state.offline
+        ? r.abort()
+        : r.fulfill({
+            json: state.pending && item !== approval ? [item] : [],
+          });
     if (path.endsWith("/" + item.requestId)) {
       expect(r.request().headers()["x-csrf-token"]).toBe("csrf");
       state.posts.push(r.request().postDataJSON());
@@ -189,6 +191,35 @@ test("close preserves pending input, restores focus and requires a boolean", asy
   await expect(dialog).toBeHidden();
   expect(state.posts).toEqual([{ approved: false }]);
   await resume();
+});
+test("R07 preserves text constraints across reconnect and submits once", async ({
+  page,
+}) => {
+  const item = {
+    ...human,
+    prompt: "Name?",
+    input: { type: "text", maxLength: 3 },
+  };
+  const { state, dialog, trigger } = await open(page, item);
+  const field = dialog.getByRole("textbox", { name: /Answer/ });
+  const submit = dialog.getByText("Submit");
+  await expect(dialog.getByLabel("Decision")).toHaveCount(0);
+  for (const text of ["", "　 ", "abcd"]) {
+    await field.fill(text);
+    await expect(submit).toBeDisabled();
+  }
+  expect(state.posts).toEqual([]);
+  await field.fill("🍎東京");
+  await expect(submit).toBeEnabled();
+  state.offline = true;
+  await expect(submit).toBeDisabled();
+  state.offline = false;
+  await expect(submit).toBeEnabled();
+  await expect(field).toHaveValue("🍎東京");
+  await submit.click();
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toHaveCount(0);
+  expect(state.posts).toEqual([{ value: "🍎東京" }]);
 });
 test("only offered choices, disconnected client cannot decline until refreshed", async ({
   page,

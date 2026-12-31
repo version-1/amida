@@ -114,10 +114,15 @@ root:
   output: {type: object}
   publish:
     approved: ${nodes.ask.output.approved}
+    name: ${nodes.name.output.value}
   start: ask
   nodes:
     - id: ask
       action: {type: human, prompt: "Approve?", wait_timeout_ms: 60000}
+    - id: name
+      action: {type: human, prompt: "Name?", input: {type: text, max_length: 3}}
+  edges:
+    - {from: ask, to: name}
 `)
 	var list []api.Workflow
 	call("", &list, "workflow", "list")
@@ -140,9 +145,34 @@ root:
 	scope[1] = uuid.NewString()
 	call("403", nil, "human", "approve", run.RunId, req.RequestId.String())
 	scope[1] = profile.InstanceId.String()
+	call("400", nil, "human", "answer", run.RunId, req.RequestId.String(), "yes")
 	call("", nil, "human", "reject", run.RunId, req.RequestId.String())
+	items = nil
+	for until := time.Now().Add(3 * time.Second); len(items) == 0 && time.Now().Before(until); {
+		call("", &items, "human", "list", run.RunId)
+	}
+	if len(items) != 1 || items[0].Input == nil || items[0].Input.Type != "text" || items[0].Input.MaxLength != 3 {
+		t.Fatal(items)
+	}
+	textID := items[0].RequestId.String()
+	stop()
+	stop = serve("--instance", profile.Path)
+	call("", &items, "human", "list", run.RunId)
+	if len(items) != 1 || items[0].RequestId.String() != textID || items[0].Input == nil || items[0].Input.MaxLength != 3 {
+		t.Fatal(items)
+	}
+	call("400", nil, "human", "approve", run.RunId, textID)
+	for _, invalid := range []string{"", "　", "abcd"} {
+		call("400", nil, "human", "answer", run.RunId, textID, invalid)
+	}
+	call("", nil, "human", "answer", run.RunId, textID, "🍎東京")
+	call("409", nil, "human", "answer", run.RunId, textID, "abc")
+	call("", &items, "human", "list", run.RunId)
+	if len(items) != 0 {
+		t.Fatal(items)
+	}
 	call("", &run, "run", "status", run.RunId)
-	if run.Status != "succeeded" || run.Output == nil || (*run.Output)["approved"] != false {
+	if run.Status != "succeeded" || run.Output == nil || (*run.Output)["approved"] != false || (*run.Output)["name"] != "🍎東京" {
 		t.Fatal(run)
 	}
 	call("409", nil, "human", "approve", run.RunId, req.RequestId.String())

@@ -19,12 +19,13 @@ type HumanRequest struct {
 	ID       uuid.UUID
 	NodeID   string
 	Prompt   string
+	Input    *action.HumanInput
 	Deadline *time.Time
 }
 
 type answer struct {
 	id       uuid.UUID
-	approved bool
+	response action.HumanResponse
 	result   chan error
 }
 
@@ -41,7 +42,11 @@ func NewHumanInbox() *HumanInbox {
 }
 
 func (h *HumanInbox) Respond(ctx context.Context, id uuid.UUID, approved bool) error {
-	a := answer{id, approved, make(chan error, 1)}
+	return h.Reply(ctx, id, action.HumanResponse{Approved: &approved})
+}
+
+func (h *HumanInbox) Reply(ctx context.Context, id uuid.UUID, response action.HumanResponse) error {
+	a := answer{id, response, make(chan error, 1)}
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -89,7 +94,7 @@ func (s Scheduler) HumanRequests(ctx context.Context) ([]HumanRequest, error) {
 		if err != nil {
 			return nil, err
 		}
-		requests = append(requests, HumanRequest{requestID, w.Run.NodeID, h.Prompt, wait.Deadline})
+		requests = append(requests, HumanRequest{requestID, w.Run.NodeID, h.Prompt, h.Input, wait.Deadline})
 	}
 	return requests, nil
 }
@@ -131,8 +136,12 @@ func (s Scheduler) respond(ctx context.Context, c *checkpoint, a answer, copies 
 		if w.Phase != Waiting || c.State.Waits[id].Kind != store.HumanApproval || attempt.ID != a.id.String() {
 			continue
 		}
-		output := map[string]any{"approved": a.approved}
-		if s.Graph.Nodes[w.Run.NodeID].Output.Validate(output) != nil {
+		var h action.Human
+		if err := json.Unmarshal(c.State.Waits[id].Data, &h); err != nil {
+			return err
+		}
+		output, err := h.Output(a.response)
+		if err != nil || s.Graph.Nodes[w.Run.NodeID].Output.Validate(output) != nil {
 			return workflow.ErrInvalid
 		}
 		delete(c.State.Waits, id)

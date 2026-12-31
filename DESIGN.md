@@ -112,7 +112,7 @@ The inventory counts tabs, panels and dialogs individually. Linked names open re
 | R04 | [Agent Conversation](docs/design/media/chat.png) | Tab | Review messages and tool activity for a Turn |
 | R05 | [Execution Logs](docs/design/media/run.png) | Bottom panel | Follow timestamped events for the selected run |
 | R06 | [Approval Request](docs/design/media/wait.png) | Dialog | Inspect the requested operation and respond |
-| R07 | Human Input | Dialog | Validate and submit a Human Action response |
+| R07 | Human Input | Dialog | Show a required text field and its character limit when input is specified. Otherwise offer approval or rejection. |
 | R08 | Manual Recovery | Dialog | Inspect uncertain results before Retry, Fail or Cancel |
 
 ### Artifact

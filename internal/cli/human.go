@@ -5,7 +5,7 @@ import (
 	"github.com/version-1/amida/internal/api"
 )
 
-func (s *session) human(args []string, approved bool) error {
+func (s *session) human(args []string, body any) error {
 	run, err := uuid.Parse(args[0])
 	if err != nil {
 		return errInvalid
@@ -21,5 +21,5 @@ func (s *session) human(args []string, approved bool) error {
 	if err != nil {
 		return errInvalid
 	}
-	return s.request("POST", path+"/"+request.String(), api.RespondHumanJSONBody{Approved: approved}, nil)
+	return s.request("POST", path+"/"+request.String(), body, nil)
 }

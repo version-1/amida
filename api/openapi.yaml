@@ -366,11 +366,10 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required: [approved]
-              properties:
-                approved: { type: boolean }
+              description: Send approved when input is absent, otherwise value. Invalid replies leave the request pending.
+              oneOf:
+                - $ref: '#/components/schemas/HumanDecision'
+                - $ref: '#/components/schemas/HumanValue'
       responses:
         '204': { description: Response committed }
         '400': { $ref: '#/components/responses/Error' }
@@ -769,6 +768,30 @@ components:
         inputIds:
           type: array
           items: { type: string, format: uuid }
+    HumanDecision:
+      type: object
+      additionalProperties: false
+      required: [approved]
+      properties:
+        approved: { type: boolean }
+    HumanValue:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value:
+          description: Must contain a non-whitespace character and fit input.maxLength Unicode code points. Preserved verbatim.
+          type: string
+          minLength: 1
+          maxLength: 1024
+          pattern: '\S'
+    HumanInput:
+      type: object
+      additionalProperties: false
+      required: [type, maxLength]
+      properties:
+        type: { type: string, enum: [text] }
+        maxLength: { type: integer, minimum: 1, maximum: 1024 }
     HumanRequest:
       type: object
       required: [requestId, nodeId, prompt]
@@ -776,6 +799,7 @@ components:
         requestId: { type: string, format: uuid }
         nodeId: { type: string }
         prompt: { type: string, minLength: 1 }
+        input: { $ref: '#/components/schemas/HumanInput' }
         deadline: { type: string, format: date-time }
     ProjectId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
     WorkflowId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }

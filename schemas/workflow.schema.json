@@ -111,6 +111,15 @@
           "properties": {
             "type": { "const": "human" },
             "prompt": { "$ref": "#/$defs/text" },
+            "input": {
+              "description": "Omit for approval. Otherwise require non-blank text counted in Unicode code points.",
+              "type": "object", "additionalProperties": false,
+              "required": ["type", "max_length"],
+              "properties": {
+                "type": { "const": "text" },
+                "max_length": { "type": "integer", "minimum": 1, "maximum": 1024 }
+              }
+            },
             "wait_timeout_ms": { "$ref": "#/$defs/positive" }
           }
         }

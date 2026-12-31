@@ -127,11 +127,53 @@ func TestHumanInvalidOutputAndConcurrentReplies(t *testing.T) {
 	})
 }
 
+func TestHumanTextConcurrentReplies(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ask := Node{Human: &action.Human{Prompt: "Name?", Input: &action.HumanInput{Type: "text", MaxLength: 3}},
+			Edges: []Edge{{To: "next", Condition: &workflow.Condition{Ref: "${nodes.start.output.value}", Op: "eq", Value: "abc"}}}}
+		s, _ := persistentScheduler(t, Graph{Nodes: map[string]Node{"start": ask, "next": {}}})
+		s.Inbox = NewHumanInbox()
+		s.Execute = func(context.Context, Dispatch) Response { return Response{} }
+		done := make(chan error, 1)
+		go func() { done <- s.Run(t.Context(), nil) }()
+		synctest.Wait()
+		req := onlyRequest(t, s)
+		pos := snapshot(t, *s).Position
+		for _, value := range []string{"", "　", "abcd"} {
+			if err := s.Inbox.Reply(t.Context(), req.ID, action.HumanResponse{Value: &value}); !errors.Is(err, workflow.ErrInvalid) || snapshot(t, *s).Position != pos {
+				t.Fatal(value, err)
+			}
+		}
+		replies := make(chan error, 2)
+		for range 2 {
+			go func() {
+				value := "abc"
+				replies <- s.Inbox.Reply(t.Context(), req.ID, action.HumanResponse{Value: &value})
+			}()
+		}
+		a, b := <-replies, <-replies
+		if a != nil {
+			a, b = b, a
+		}
+		if a != nil || !errors.Is(b, ErrNotPending) {
+			t.Fatal(a, b)
+		}
+		checkScheduler(t, <-done)
+		g := savedGraph(t, s)
+		if g.Outcome() != Succeeded || len(g.State.Successes) != 2 || g.State.Successes[1].NodeID != "next" {
+			t.Fatal(g)
+		}
+	})
+}
+
 func TestInvalidHumanRequest(t *testing.T) {
 	schema, err := workflow.CompileSchema(map[string]any{"required": []any{"topic"}})
 	checkScheduler(t, err)
 	for _, n := range []Node{
 		{Human: &action.Human{Prompt: "  "}},
+		{Human: &action.Human{Prompt: "Name?", Input: &action.HumanInput{Type: "number", MaxLength: 1}}},
+		{Human: &action.Human{Prompt: "Name?", Input: &action.HumanInput{Type: "text"}}},
+		{Human: &action.Human{Prompt: "Name?", Input: &action.HumanInput{Type: "text", MaxLength: 1025}}},
 		{Human: &action.Human{Prompt: "Approve?"}, InputSchema: schema},
 	} {
 		s, _ := persistentScheduler(t, Graph{Nodes: map[string]Node{"start": n}})

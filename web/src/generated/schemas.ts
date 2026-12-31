@@ -424,10 +424,21 @@ export const listHumanRequestsParams = zod.object({
   id: zod.string().regex(listHumanRequestsPathIdRegExp),
 });
 
+export const listHumanRequests200ResponseInputMaxLengthMax = 1024;
+
 export const listHumanRequests200ResponseItem = zod.object({
   requestId: zod.string().uuid(),
   nodeId: zod.string(),
   prompt: zod.string().min(1),
+  input: zod
+    .object({
+      type: zod.enum(["text"]),
+      maxLength: zod
+        .number()
+        .min(1)
+        .max(listHumanRequests200ResponseInputMaxLengthMax),
+    })
+    .optional(),
   deadline: zod.string().datetime({}).optional(),
 });
 export const listHumanRequests200Response = zod.array(
@@ -446,9 +457,29 @@ export const respondHumanParams = zod.object({
   requestId: zod.string().uuid(),
 });
 
-export const respondHumanBody = zod.object({
-  approved: zod.boolean(),
-});
+export const respondHumanBodyValueMax = 1024;
+
+export const respondHumanBodyValueRegExp = new RegExp("\\S");
+
+export const respondHumanBody = zod
+  .union([
+    zod.object({
+      approved: zod.boolean(),
+    }),
+    zod.object({
+      value: zod
+        .string()
+        .min(1)
+        .max(respondHumanBodyValueMax)
+        .regex(respondHumanBodyValueRegExp)
+        .describe(
+          "Must contain a non-whitespace character and fit input.maxLength Unicode code points. Preserved verbatim.",
+        ),
+    }),
+  ])
+  .describe(
+    "Send approved when input is absent, otherwise value. Invalid replies leave the request pending.",
+  );
 
 export const respondHuman400Response = zod.object({
   code: zod.string().min(1),
