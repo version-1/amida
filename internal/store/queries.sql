@@ -50,3 +50,24 @@ FROM artifacts a
 LEFT JOIN artifact_inputs i ON i.instance_id = a.instance_id AND i.artifact_id = a.id
 WHERE a.instance_id = ? AND (sqlc.narg(artifact_id) IS NULL OR a.id = sqlc.narg(artifact_id))
 ORDER BY a.rowid, i.ordinal;
+
+-- name: FindSession :one
+SELECT * FROM codex_sessions WHERE instance_id = ? AND session_key = ?;
+
+-- name: SaveSession :exec
+INSERT INTO codex_sessions (instance_id, session_key, thread_id, default_model, default_effort)
+VALUES (?, ?, ?, ?, ?);
+
+-- name: ReserveTurn :exec
+INSERT INTO codex_attempts (attempt_id, thread_id, generation, model, effort, cwd)
+VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: BindTurn :execrows
+UPDATE codex_attempts SET turn_id = ?
+WHERE attempt_id = ? AND turn_id = '' AND active = 1;
+
+-- name: FindTurn :one
+SELECT * FROM codex_attempts WHERE attempt_id = ?;
+
+-- name: FinishTurn :execrows
+UPDATE codex_attempts SET active = 0 WHERE attempt_id = ? AND active = 1;

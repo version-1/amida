@@ -113,6 +113,24 @@ func (q *Queries) ArtifactHistory(ctx context.Context, arg ArtifactHistoryParams
 	return items, nil
 }
 
+const bindTurn = `-- name: BindTurn :execrows
+UPDATE codex_attempts SET turn_id = ?
+WHERE attempt_id = ? AND turn_id = '' AND active = 1
+`
+
+type BindTurnParams struct {
+	TurnID    string
+	AttemptID string
+}
+
+func (q *Queries) BindTurn(ctx context.Context, arg BindTurnParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, bindTurn, arg.TurnID, arg.AttemptID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const ensureProject = `-- name: EnsureProject :exec
 INSERT INTO projects (id) VALUES (?) ON CONFLICT (id) DO NOTHING
 `
@@ -167,6 +185,60 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 		return nil, err
 	}
 	return items, nil
+}
+
+const findSession = `-- name: FindSession :one
+SELECT instance_id, session_key, thread_id, default_model, default_effort FROM codex_sessions WHERE instance_id = ? AND session_key = ?
+`
+
+type FindSessionParams struct {
+	InstanceID string
+	SessionKey string
+}
+
+func (q *Queries) FindSession(ctx context.Context, arg FindSessionParams) (CodexSession, error) {
+	row := q.db.QueryRowContext(ctx, findSession, arg.InstanceID, arg.SessionKey)
+	var i CodexSession
+	err := row.Scan(
+		&i.InstanceID,
+		&i.SessionKey,
+		&i.ThreadID,
+		&i.DefaultModel,
+		&i.DefaultEffort,
+	)
+	return i, err
+}
+
+const findTurn = `-- name: FindTurn :one
+SELECT attempt_id, thread_id, turn_id, generation, model, effort, cwd, active FROM codex_attempts WHERE attempt_id = ?
+`
+
+func (q *Queries) FindTurn(ctx context.Context, attemptID string) (CodexAttempt, error) {
+	row := q.db.QueryRowContext(ctx, findTurn, attemptID)
+	var i CodexAttempt
+	err := row.Scan(
+		&i.AttemptID,
+		&i.ThreadID,
+		&i.TurnID,
+		&i.Generation,
+		&i.Model,
+		&i.Effort,
+		&i.Cwd,
+		&i.Active,
+	)
+	return i, err
+}
+
+const finishTurn = `-- name: FinishTurn :execrows
+UPDATE codex_attempts SET active = 0 WHERE attempt_id = ? AND active = 1
+`
+
+func (q *Queries) FinishTurn(ctx context.Context, attemptID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, finishTurn, attemptID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const insertArtifact = `-- name: InsertArtifact :exec
@@ -322,6 +394,32 @@ func (q *Queries) ReadRun(ctx context.Context, arg ReadRunParams) (ReadRunRow, e
 	return i, err
 }
 
+const reserveTurn = `-- name: ReserveTurn :exec
+INSERT INTO codex_attempts (attempt_id, thread_id, generation, model, effort, cwd)
+VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type ReserveTurnParams struct {
+	AttemptID  string
+	ThreadID   string
+	Generation int64
+	Model      string
+	Effort     string
+	Cwd        string
+}
+
+func (q *Queries) ReserveTurn(ctx context.Context, arg ReserveTurnParams) error {
+	_, err := q.db.ExecContext(ctx, reserveTurn,
+		arg.AttemptID,
+		arg.ThreadID,
+		arg.Generation,
+		arg.Model,
+		arg.Effort,
+		arg.Cwd,
+	)
+	return err
+}
+
 const runIDs = `-- name: RunIDs :many
 SELECT id FROM runs WHERE instance_id = ? ORDER BY id
 `
@@ -363,4 +461,28 @@ func (q *Queries) RunPosition(ctx context.Context, arg RunPositionParams) (int64
 	var position int64
 	err := row.Scan(&position)
 	return position, err
+}
+
+const saveSession = `-- name: SaveSession :exec
+INSERT INTO codex_sessions (instance_id, session_key, thread_id, default_model, default_effort)
+VALUES (?, ?, ?, ?, ?)
+`
+
+type SaveSessionParams struct {
+	InstanceID    string
+	SessionKey    string
+	ThreadID      string
+	DefaultModel  string
+	DefaultEffort string
+}
+
+func (q *Queries) SaveSession(ctx context.Context, arg SaveSessionParams) error {
+	_, err := q.db.ExecContext(ctx, saveSession,
+		arg.InstanceID,
+		arg.SessionKey,
+		arg.ThreadID,
+		arg.DefaultModel,
+		arg.DefaultEffort,
+	)
+	return err
 }
