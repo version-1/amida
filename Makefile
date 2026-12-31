@@ -33,3 +33,13 @@ check-store:
 	cp internal/store/queries.sql "$$dir/internal/store/"; \
 	$(MAKE) -C "$$dir" -f "$(CURDIR)/Makefile" generate-store; \
 	diff -ru internal/store/internal/db "$$dir/internal/store/internal/db"
+
+.PHONY: generate-api check-api
+
+generate-api: install
+	go tool oapi-codegen -package api -generate types,chi-server -o internal/api/generated.go api/openapi.yaml
+	cd web && bun run orval && bun run prettier --write src/generated
+
+check-api: generate-api
+	git diff --exit-code -- internal/api/generated.go web/src/generated
+	test -z "$$(git ls-files --others --exclude-standard -- internal/api/generated.go web/src/generated)"

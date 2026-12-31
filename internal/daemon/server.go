@@ -11,15 +11,12 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/version-1/amida/internal/api"
 )
 
 func handler(assets fs.FS) http.Handler {
 	router := chi.NewRouter()
-	router.Get("/api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		io.WriteString(w, `{"status":"ok"}`)
-	})
+	api.Register(router)
 	router.Get("/*", http.FileServerFS(assets).ServeHTTP)
 	return router
 }

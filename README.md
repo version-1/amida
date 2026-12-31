@@ -21,3 +21,9 @@ For a custom port, use a command such as `AMIDA_DAEMON_URL=http://127.0.0.1:9000
 
 Run `make test` for Go tests (including a binary restart) and Vitest.
 Use `make test-go` or `make test-web` to run each suite separately.
+
+## HTTP contract
+
+Update [OpenAPI](api/openapi.yaml) for REST and SSE changes. Run `make generate-api` to regenerate Go server types, the TypeScript client and Zod schemas.
+The [SSE reader](web/src/api/events.ts) validates the JSON in each frame.
+Run `make check-api` to compare generated files with the Git index and `make test` to verify [shared fixtures](api/fixtures) in Go and TypeScript.
