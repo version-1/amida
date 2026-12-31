@@ -29,9 +29,18 @@ it("proxies REST and delivers SSE before the upstream closes", async () => {
       });
       expect(events.headers.get("content-type")).toBe("text/event-stream");
       const reader = events.body!.getReader();
-      const event = await reader.read();
-      await reader.cancel();
-      expect(new TextDecoder().decode(event.value)).toBe("data: ready\n\n");
+      const decoder = new TextDecoder();
+      let event = "";
+      try {
+        while (!event.includes("\n\n")) {
+          const { value, done } = await reader.read();
+          if (done) throw new Error("Stream closed before the first event");
+          event += decoder.decode(value, { stream: true });
+        }
+        expect(event).toBe("data: ready\n\n");
+      } finally {
+        await reader.cancel();
+      }
     } finally {
       upstream.closeAllConnections();
       await vite.close();
