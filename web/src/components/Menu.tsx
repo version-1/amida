@@ -23,7 +23,7 @@ export function Menu({ label, items }: MenuProps) {
   }
 
   return (
-    <div className={styles.anchor} onBlur={event => {
+    <fieldset aria-label={label} className={styles.anchor} onBlur={event => {
       if (!event.currentTarget.contains(event.relatedTarget)) setIndex(null);
     }}>
       <Button ref={trigger} tabIndex={index === null ? 0 : -1} aria-haspopup="menu" aria-expanded={index !== null}
@@ -59,6 +59,6 @@ export function Menu({ label, items }: MenuProps) {
           ))}
         </div>
       )}
-    </div>
+    </fieldset>
   );
 }

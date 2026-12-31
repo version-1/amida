@@ -38,7 +38,7 @@ func launch(cmd *exec.Cmd) (stdio, error) {
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		in.Close()
+		_ = in.Close()
 		return stdio{}, err
 	}
 	cmd.Stderr = &maskedStderr{}

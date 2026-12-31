@@ -17,7 +17,7 @@ import (
 
 func handler(ctx context.Context, assets fs.FS, app *codex.Supervisor) http.Handler {
 	router := chi.NewRouter()
-	api.Register(router, ctx, app)
+	api.RegisterWithCodex(router, ctx, app)
 	router.Get("/*", http.FileServerFS(assets).ServeHTTP)
 	return router
 }
@@ -27,7 +27,7 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer) (result 
 	if err != nil {
 		return err
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	app := codex.NewSupervisor()
 	app.Start(ctx)
 	defer func() { result = errors.Join(result, app.Stop()) }()
@@ -46,13 +46,13 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer) (result 
 
 	select {
 	case err := <-done:
-		server.Close()
+		_ = server.Close()
 		return err
 	case <-ctx.Done():
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {
-			server.Close()
+			_ = server.Close()
 			return err
 		}
 		if err := <-done; !errors.Is(err, http.ErrServerClosed) {

@@ -13,7 +13,7 @@ func TestRoutes(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	app := codex.NewSupervisor()
 	app.Start(t.Context())
-	defer app.Stop()
+	defer func() { _ = app.Stop() }()
 	h := handler(t.Context(), fstest.MapFS{"index.html": {Data: []byte("home")}}, app)
 	for _, tc := range []struct {
 		method, path string

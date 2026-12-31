@@ -25,10 +25,10 @@ func TestFakeAppServer(t *testing.T) {
 	}
 	lock := os.Getenv("AMIDA_LOCK")
 	if err := os.Mkdir(lock, 0700); err != nil {
-		os.WriteFile(lock+".overlap", nil, 0600)
+		_ = os.WriteFile(lock+".overlap", nil, 0600)
 		os.Exit(2)
 	}
-	defer os.Remove(lock)
+	defer func() { _ = os.Remove(lock) }()
 	fmt.Fprintln(os.Stderr, "Bearer secret-credential")
 	r := bufio.NewScanner(os.Stdin)
 	for r.Scan() {
@@ -65,13 +65,13 @@ func TestFakeAppServer(t *testing.T) {
 		fmt.Printf("{\"id\":%d,\"result\":%s}\n", req.ID, result)
 		if mode == "crash" && req.Params["cursor"] == "next" {
 			// EOF precedes exit. Keep the lock through the retry delay.
-			os.Stdout.Close()
+			_ = os.Stdout.Close()
 			time.Sleep(40 * time.Millisecond)
-			os.Remove(lock)
+			_ = os.Remove(lock)
 			os.Exit(3)
 		}
 	}
-	os.Remove(lock)
+	_ = os.Remove(lock)
 	os.Exit(0)
 }
 
@@ -91,7 +91,7 @@ func fakeSupervisor(t *testing.T, mode string) (*Supervisor, *atomic.Int32) {
 		return cmd
 	}
 	t.Cleanup(func() {
-		s.Stop()
+		_ = s.Stop()
 		if _, err := os.Stat(lock + ".overlap"); !os.IsNotExist(err) {
 			t.Error("overlapping children")
 		}
@@ -185,7 +185,7 @@ func TestStopDuringBackoff(t *testing.T) {
 	s.delay = time.Hour
 	s.Start(t.Context())
 	waitStatus(t, s, "backoff")
-	s.Stop()
+	_ = s.Stop()
 	if n.Load() != 1 {
 		t.Fatal(n.Load())
 	}
