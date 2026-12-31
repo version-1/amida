@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { runNotifications } from "../../api/events";
 import { useStore } from "zustand";
 import { createEditor, dirty, type DocumentTab } from "../workbench/store";
-import { change, inspect, serialize, type Draft } from "./definition";
+import { afterSave, change, inspect, serialize, type Draft } from "./definition";
 import { Conflict, list, read, recent, save } from "./files";
 import s from "./Workspace.module.css";
 
@@ -135,22 +135,7 @@ export function Inspector({ workspace, store, open, tab }: Props & { tab: Docume
       cache.setQueryData(queryKey, saved);
       const current = store.getState().files[file];
       if (!current || current.base !== submitted.base || current.path !== submitted.path) return;
-      const edits = { ...current.edits };
-      for (const [field, value] of Object.entries(submitted.edits)) {
-        if (edits[field] === value) delete edits[field];
-        else if (!(field in edits)) {
-          const original = editorFields(submitted).find(item => item.key === field);
-          if (original) {
-            edits[field] = original.original;
-            continue;
-          }
-          const location = JSON.parse(field);
-          const name = location.pop();
-          const view = inspect(submitted, location);
-          edits[field] = (name === "name" ? view.name : name === "description" ? view.description : view.deadline).original;
-        }
-      }
-      update(file, { path, base: saved, edits });
+      update(file, afterSave(current, submitted, saved));
       void cache.invalidateQueries({ queryKey: ["files", instance] });
     },
     onError: error => {
@@ -192,7 +177,7 @@ export function Inspector({ workspace, store, open, tab }: Props & { tab: Docume
       <label>Disk version<textarea readOnly value={disk.data.content} /></label>
       <button type="button" onClick={() => {
         if (!window.confirm("Discard local edits and reopen the disk version?")) return;
-        try { inspect({ ...draft, base: disk.data, edits: {} }, []); } catch { setError("Invalid disk version."); return; }
+        try { inspect({ path, base: disk.data, edits: {} }, []); } catch { setError("Invalid disk version."); return; }
         const state = store.getState();
         const id = state.openTab(file, tab.title, []);
         for (const t of state.tabs) if (t.file === file && t.id !== id) state.remove(t.id);
