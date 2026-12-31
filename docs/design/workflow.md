@@ -1,5 +1,7 @@
 # Workflow
 
+[Definition syntax and execution rules](definition.md)
+
 A Workflow has a name, a description, execution settings, and exactly one root [Graph](graph.md). The inputs and outputs of the root Graph form the public interface of the Workflow.
 
 For example, if the root Graph for writing an article takes a topic and returns an Artifact reference to the article, users of the Workflow see those same inputs and outputs. For format conversions, add a conversion Node inside the Graph.

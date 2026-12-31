@@ -29,7 +29,7 @@ A Node’s `on_failure` setting determines how its failure affects other tasks.
 | Fail Fast | Halt the entire Graph and request cancellation of running tasks |
 | Continue | Continue processing, including tasks downstream of the failed Node. Keep the failure record |
 
-The detailed execution rules will specify which takes precedence when Continue is combined with a success-only Edge.
+Continue allows Edges with an omitted trigger after failure. [Explicit `success`](definition.md) matches only success.
 
 ## Recovery and Graph outcome
 
