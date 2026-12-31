@@ -16,7 +16,7 @@ export type DocumentTab = {
   y: number;
 };
 
-export const dirty = (draft: Draft) => Object.keys(draft.edits).length > 0 || (!draft.base.version && !!draft.path);
+export const dirty = (draft: Draft) => draft.content !== undefined || Object.keys(draft.edits).length > 0 || (!draft.base.version && !!draft.path);
 
 type Editor = {
   tabs: DocumentTab[];
@@ -90,5 +90,15 @@ export function createEditor(instance = "") {
   }), {
     name: "amida:workflows:" + instance,
     storage: createJSONStorage(() => sessionStorage),
+    // Repeated YAML snapshots can exhaust sessionStorage after only a few edits.
+    partialize: ({ tabs, next, files }) => ({
+      tabs, next,
+      files: Object.fromEntries(Object.entries(files).map(([id, draft]) => {
+        const { past: _past, future: _future, ...current } = draft;
+        // Without undo frames only the current document and disk version are needed on reload.
+        if (current.content !== undefined) current.base = { version: draft.base.version, content: "" };
+        return [id, current];
+      })),
+    }),
   }));
 }

@@ -1,6 +1,7 @@
 import { Problems, TextEditor } from "../editors/Editor";
 import { fields as editorFields, selected } from "../editors/fields";
 import { analyze, type Problem } from "../editors/validate";
+import { Canvas } from "../graph/Canvas";
 import { Navigation, RunNotice } from "../navigation/Navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -194,10 +195,11 @@ export function Workbench({ status: daemon, grid, settings, project }: {
             </div>;
           })}
         </div>
-        <main className={grid ? s.grid : ""}>
+        <main className={grid && (!active || active.target) ? s.grid : ""}>
           {active && draft && field ? <TextEditor key={active.id} field={field} jump={jump} problems={problems}
             update={value => update(active.file, change(draft, field, value))} /> :
-          active ? <Editor key={active.id} tab={active} edit={edit} draft={files[active.file]} update={update} /> :
+          active && !active.target ? <Canvas key={workspace.instance + ":" + active.id} tab={active} {...{ store, open, grid }} /> :
+            active ? <Editor key={active.id} tab={active} edit={edit} draft={files[active.file]} update={update} /> :
             pathname === "/Settings" ? settings :
             pathname === "/Shortcuts" ? <div><h1>Keyboard shortcuts</h1><Commands commands={commands} execute={execute} /></div> :
             pathname === "/Local" ? project?.panel :

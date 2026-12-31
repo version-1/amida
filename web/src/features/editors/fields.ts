@@ -51,7 +51,7 @@ export function fields(draft: Draft) {
     }
     ancestors.delete(data);
   }
-  const doc = parse(draft.base.content);
+  const doc = parse(draft.content ?? draft.base.content);
   walk(doc.root ?? doc, doc.root ? ["root"] : [], "");
   return result;
 }
