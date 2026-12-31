@@ -1,0 +1,53 @@
+body {
+  margin: 0;
+  background: #101113;
+  color: #ededef;
+  font: 13px Inter, system-ui, sans-serif;
+}
+
+.workspace {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-rows: 40px 1fr 24px;
+}
+
+.workspace header,
+.workspace footer {
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  background: #161719;
+}
+
+.workspace header {
+  font-weight: 600;
+  border-bottom: 1px solid #2c2d31;
+}
+
+.workspace main {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  background: radial-gradient(#242529 1px, transparent 1px) center / 20px 20px;
+}
+
+.workspace svg {
+  color: #818cf8;
+}
+
+.workspace h1 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 24px 0 8px;
+}
+
+.workspace p,
+.workspace footer {
+  margin: 0;
+  color: #999ba3;
+}
+
+.workspace footer {
+  font-size: 12px;
+  border-top: 1px solid #2c2d31;
+}
