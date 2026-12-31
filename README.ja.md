@@ -8,3 +8,16 @@
 [アーキテクチャ設計](docs/architecture/README.ja.md)では、ローカルのデーモンがワークフローを実行し、結果を保存して Codex App Server と連携する仕組みを説明します。
 
 [デザインシステム](DESIGN.ja.md)に画面一覧を、[画面ギャラリー](docs/design/media/README.ja.md)に操作動画と画面例を掲載しています。
+
+## ローカル起動
+
+Make と [.tool-versions](.tool-versions) の Go、Bun、Node.js を用意します。
+`make build` で UI を埋め込み、`./bin/amida` を起動して表示された URL を開きます。
+既定は `http://127.0.0.1:8080` です。`--port 0` で空きポートを選べます。
+初期画面にはバイナリだけでアクセスできます。Ctrl+C で停止します。
+
+開発時は別のターミナルで `make dev` を実行します。Vite は SSE を含む `/api/` をデーモンに転送します。
+ポートを変更した場合は `AMIDA_DAEMON_URL=http://127.0.0.1:9000 make dev` のように指定します。
+
+`make test` は実バイナリの再起動を含む Go テストと Vitest を実行します。
+個別に実行するには `make test-go` と `make test-web` を使います。

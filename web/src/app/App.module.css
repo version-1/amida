@@ -1,0 +1,73 @@
+body {
+  margin: 0;
+}
+
+.workspace {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-rows: 40px 1fr 24px;
+}
+
+.workspace header,
+.workspace footer {
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  background: var(--sidebar);
+}
+
+.workspace header {
+  justify-content: space-between;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+
+.workspace main {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+}
+
+.grid {
+  background: radial-gradient(var(--elevated) 1px, transparent 1px) center / 20px 20px;
+}
+
+.workspace main > svg {
+  color: var(--accent);
+}
+
+.workspace h1 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 24px 0 8px;
+}
+
+.workspace p,
+.workspace footer {
+  margin: 0;
+  color: var(--secondary);
+}
+
+.workspace footer {
+  font-size: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.settings {
+  display: grid;
+  gap: 16px;
+  width: min(400px, 90vw);
+}
+
+.settings fieldset {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.settings legend { font-weight: 500; }
+.settings label { display: flex; align-items: center; gap: 8px; }
