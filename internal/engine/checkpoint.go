@@ -101,7 +101,7 @@ func (s Scheduler) save(ctx context.Context, c *checkpoint, a store.Attempt, kin
 	}
 	c.State.Data = data
 	attempt := &a
-	if kind == "resume_requested" {
+	if kind == "resume_requested" || kind == "deadline_expired" {
 		attempt = nil
 	}
 	c.syncNodes(attempt)
