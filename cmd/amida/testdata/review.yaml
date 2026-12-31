@@ -1,0 +1,34 @@
+name: review
+root:
+  input: {type: object}
+  output: {type: object}
+  publish:
+    report: ${nodes.review.output.report}
+    verdict: ${nodes.review.output.verdict}
+    answer: ${nodes.review.output.answer}
+  start: review
+  nodes:
+    - id: review
+      action:
+        type: graph
+        workspace: isolated
+        inline:
+          input: {type: object}
+          output: {type: object}
+          publish:
+            report: ${nodes.write.artifacts.report}
+            verdict: ${nodes.write.output.verdict}
+            answer: ${nodes.ask.output.value}
+          start: write
+          nodes:
+            - id: write
+              action: {type: agent, prompt: Write a report}
+              output:
+                type: object
+                required: [verdict]
+                properties: {verdict: {type: string}}
+              artifacts: [{name: report, path: report.txt}]
+            - id: ask
+              action: {type: human, prompt: "Name?", input: {type: text, max_length: 3}}
+          edges:
+            - {from: write, to: ask}
