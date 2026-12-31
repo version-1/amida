@@ -1,3 +1,4 @@
+import { getHealth } from "../generated/client";
 import { useEffect, useState } from "react";
 import { Button } from "../components/Controls";
 import theme from "../components/theme.module.css";
@@ -14,8 +15,8 @@ export function App() {
     const controller = new AbortController();
     async function check() {
       try {
-        const response = await fetch("/api/v1/health", { signal: controller.signal });
-        if (!response.ok || (await response.json()).status !== "ok") {
+        const response = await getHealth({ signal: controller.signal });
+        if (response.status !== 200 || response.data.status !== "ok") {
           throw new Error("Unexpected health response");
         }
         setStatus("Daemon connected");

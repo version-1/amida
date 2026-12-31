@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	wire "github.com/version-1/amida/internal/api/projectapi"
 	"github.com/version-1/amida/internal/project"
 	"github.com/version-1/amida/internal/store"
 )
@@ -21,7 +21,8 @@ func TestProjects(t *testing.T) {
 	}
 	defer db.Close()
 	service := project.Service{Store: db}
-	handler := Projects(service, nil)
+	handler := chi.NewRouter()
+	Register(handler)
 	call := func(method, path, body string, status int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, "/api/v1/projects"+path, strings.NewReader(body))
@@ -36,10 +37,11 @@ func TestProjects(t *testing.T) {
 	body := fmt.Sprintf(`{"path":%q}`, t.TempDir())
 	call("POST", "", body, 403)
 	var permitted uuid.UUID
-	handler = Projects(service, func(_ *http.Request, id uuid.UUID) bool { return id == permitted })
+	handler = chi.NewRouter()
+	RegisterWithProjects(handler, service, func(_ *http.Request, id uuid.UUID) bool { return id == permitted })
 	call("POST", "", body, 200)
 	call("POST", "", body, 409)
-	var p wire.Profile
+	var p Profile
 	if err = json.Unmarshal([]byte(call("POST", "/register", body, 200)), &p); err != nil {
 		t.Fatal(err)
 	}
@@ -74,11 +76,11 @@ func TestProjects(t *testing.T) {
 	}
 	call("PUT", prefix+"/trust", `{"trusted":false}`, 200)
 	permitted = uuid.Nil
-	var list []wire.Profile
+	var list []Profile
 	if err = json.Unmarshal([]byte(call("GET", "", "", 200)), &list); err != nil || len(list) != 2 || list[0].InstanceId != p.InstanceId || list[0].Trusted {
 		t.Fatalf("%+v %v", list, err)
 	}
-	if list[1].InstanceId != second.ID || list[1].Trusted || list[1].Settings != (wire.Settings{}) {
+	if list[1].InstanceId != second.ID || list[1].Trusted || list[1].Settings != (Settings{}) {
 		t.Fatalf("unauthorized changes to second instance: %+v", list[1])
 	}
 }

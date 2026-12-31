@@ -21,3 +21,9 @@ Make と [.tool-versions](.tool-versions) の Go、Bun、Node.js を用意しま
 
 `make test` は実バイナリの再起動を含む Go テストと Vitest を実行します。
 個別に実行するには `make test-go` と `make test-web` を使います。
+
+## HTTP 契約
+
+REST と SSE の変更は [OpenAPI](api/openapi.yaml) に反映し、`make generate-api` で Go サーバー型、TypeScript クライアント、Zod スキーマを再生成します。
+SSE は [専用のリーダー](web/src/api/events.ts) が各フレームの JSON を検証します。
+`make check-api` で生成物と Git インデックスの差分を確認し、`make test` で Go と TypeScript の両方から [共通のテストデータ](api/fixtures) を検証します。

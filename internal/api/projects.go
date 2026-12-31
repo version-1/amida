@@ -10,7 +10,6 @@ import (
 	"os"
 
 	"github.com/google/uuid"
-	wire "github.com/version-1/amida/internal/api/projectapi"
 	"github.com/version-1/amida/internal/project"
 	"github.com/version-1/amida/internal/store"
 )
@@ -24,26 +23,13 @@ type projects struct {
 	access  ProjectAccess
 }
 
-func Projects(service project.Service, access ProjectAccess) http.Handler {
-	return wire.HandlerWithOptions(projects{service, access}, wire.ChiServerOptions{
-		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) { invalid(w) },
-	})
-}
-
-func respond(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
-}
-
 func invalid(w http.ResponseWriter) {
-	respond(w, 400, wire.Error{Code: "invalid_request", Message: "Invalid project request"})
+	writeJSON(w, 400, ApiError{Code: "invalid_request", Message: "Invalid project request"})
 }
 
 func (h projects) allowed(w http.ResponseWriter, r *http.Request, id uuid.UUID) bool {
-	if h.access == nil || !h.access(r, id) {
-		respond(w, 403, wire.Error{Code: "forbidden", Message: "Access denied"})
+	if h.access == nil || h.service.Store == nil || !h.access(r, id) {
+		writeJSON(w, 403, ApiError{Code: "forbidden", Message: "Access denied"})
 		return false
 	}
 	return true
@@ -60,22 +46,22 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-func output(p store.Profile) wire.Profile {
-	return wire.Profile{InstanceId: p.ID, ProjectId: p.ProjectID, Path: p.Path, Trusted: p.Trusted, Settings: wire.Settings{Model: p.Model, Effort: wire.SettingsEffort(p.Effort)}}
+func output(p store.Profile) Profile {
+	return Profile{InstanceId: p.ID, ProjectId: p.ProjectID, Path: p.Path, Trusted: p.Trusted, Settings: Settings{Model: p.Model, Effort: SettingsEffort(p.Effort)}}
 }
 
 func result(w http.ResponseWriter, p store.Profile, err error) {
 	switch {
 	case err == nil:
-		respond(w, 200, output(p))
+		writeJSON(w, 200, output(p))
 	case errors.Is(err, sql.ErrNoRows):
-		respond(w, 404, wire.Error{Code: "not_found", Message: "Unknown instance"})
+		writeJSON(w, 404, ApiError{Code: "not_found", Message: "Unknown instance"})
 	case errors.Is(err, project.ErrManifest), errors.Is(err, project.ErrSettings):
 		invalid(w)
 	case errors.Is(err, project.ErrChanged), errors.Is(err, os.ErrExist):
-		respond(w, 409, wire.Error{Code: "conflict", Message: "Project identity conflict"})
+		writeJSON(w, 409, ApiError{Code: "conflict", Message: "Project identity conflict"})
 	default:
-		respond(w, 500, wire.Error{Code: "internal", Message: "Project operation failed"})
+		writeJSON(w, 500, ApiError{Code: "internal", Message: "Project operation failed"})
 	}
 }
 
@@ -88,15 +74,15 @@ func (h projects) RecentProjects(w http.ResponseWriter, r *http.Request) {
 		result(w, store.Profile{}, err)
 		return
 	}
-	out := make([]wire.Profile, len(list))
+	out := make([]Profile, len(list))
 	for i, p := range list {
 		out[i] = output(p)
 	}
-	respond(w, 200, out)
+	writeJSON(w, 200, out)
 }
 
 func (h projects) CreateProject(w http.ResponseWriter, r *http.Request) {
-	var d wire.Directory
+	var d Directory
 	if !h.allowed(w, r, uuid.Nil) || !decode(w, r, &d) {
 		return
 	}
@@ -105,7 +91,7 @@ func (h projects) CreateProject(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h projects) RegisterProject(w http.ResponseWriter, r *http.Request) {
-	var d wire.Directory
+	var d Directory
 	if !h.allowed(w, r, uuid.Nil) || !decode(w, r, &d) {
 		return
 	}

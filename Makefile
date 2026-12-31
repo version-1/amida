@@ -34,7 +34,12 @@ check-store:
 	$(MAKE) -C "$$dir" -f "$(CURDIR)/Makefile" generate-store; \
 	diff -ru internal/store/internal/db "$$dir/internal/store/internal/db"
 
-.PHONY: generate-projects
-generate-projects: install
-	go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.5.1 -package projectapi -generate types,chi-server -o internal/api/projectapi/generated.go api/openapi.yaml
-	cd web && bun run orval --config orval.projects.ts && bun run prettier --write src/generated/project*.ts
+.PHONY: generate-api check-api
+
+generate-api: install
+	go tool oapi-codegen -package api -generate types,chi-server -o internal/api/generated.go api/openapi.yaml
+	cd web && bun run orval && bun run prettier --write src/generated
+
+check-api: generate-api
+	git diff --exit-code -- internal/api/generated.go web/src/generated
+	test -z "$$(git ls-files --others --exclude-standard -- internal/api/generated.go web/src/generated)"
