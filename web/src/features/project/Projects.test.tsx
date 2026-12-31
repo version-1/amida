@@ -48,7 +48,7 @@ it("rejects a bad directory, creates without granting trust and checks model com
   await user.clear(field);
   await user.type(field, first.path);
   await user.click(button("Create"));
-  await screen.findByText(/Untrusted/);
+  await screen.findByText(/Untrusted .*Review the files/);
   expect(calls).toHaveLength(2);
   expect(calls[1]).toBe('POST projects {"path":"/alpha"}');
   expect(button("Save defaults").disabled).toBe(true);

@@ -33,8 +33,8 @@ export function App() {
 
   return (
     <div className={theme.theme} data-theme={settings.theme} data-reduce-motion={settings.reduceMotion}>
-      <MemoryRouter>
-        <Workbench key={profile?.instanceId} status={status} grid={settings.grid} settings={<GeneralSettings {...preferences} />}
+      <MemoryRouter key={profile?.instanceId} initialEntries={[profile ? "/Local" : "/"]}>
+        <Workbench status={status} grid={settings.grid} settings={<GeneralSettings {...preferences} />}
           project={{ profile, select, connection: codex.reason || "Codex connected",
             panel: <LocalSettings profile={profile} codex={codex} save={next =>
               select(current => current === profile ? next : current)} /> }} />

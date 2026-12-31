@@ -160,7 +160,7 @@ export function Workbench({ status, grid, settings, project }: {
                 if (next.instanceId !== project.profile?.instanceId && store.getState().tabs.some(t => t.draft)
                   && !window.confirm("Discard unsaved drafts and switch projects?")) return;
                 project.select(next);
-                openTool("Local");
+                if (next.instanceId === project.profile?.instanceId) openTool("Local");
               }} /> :
             <div className={s.welcome}><Boxes /><h1>Welcome to Amida</h1><p>No projects yet</p>
               <Button primary onClick={() => open(create())}>Create workflow</Button></div>}
