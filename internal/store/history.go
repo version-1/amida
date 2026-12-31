@@ -104,6 +104,25 @@ func (s *Store) CreateRun(ctx context.Context, key RunKey, definition json.RawMe
 	})
 }
 
+// UnfinishedRunIDs excludes terminal history before loading definitions and attempts.
+func (s *Store) UnfinishedRunIDs(ctx context.Context, instance uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM runs WHERE instance_id=?
+ AND json_extract(state,'$.State.Status') IN ('ready','running','waiting') ORDER BY id`, instance.String())
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // RunIDs allows recovery without retaining an in-memory index.
 func (s *Store) RunIDs(ctx context.Context, instanceID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := db.New(s.db).RunIDs(ctx, instanceID.String())

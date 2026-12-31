@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -133,5 +134,43 @@ func TestManualRecoveryDecision(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRestartAfterManualRetryDecision(t *testing.T) {
+	for _, queued := range []bool{false, true} {
+		s := newScheduler(t, Graph{Nodes: map[string]Node{"start": {}}}, 1)
+		s.Execute = func(context.Context, Dispatch) Response { t.Error("unexpected dispatch"); return Response{} }
+		c := checkpoint{Snapshot: snapshot(t, s)}
+		checkScheduler(t, json.Unmarshal(c.State.Data, &c.graph))
+		job, err := s.reserve(t.Context(), &c, take(t, &c.graph, "start"))
+		checkScheduler(t, err)
+		id := job.Work.Run.ID
+		wait, err := (Recovery{AttemptID: job.ID, ThreadID: "thread", TurnID: "turn", Stopped: true}).Wait()
+		checkScheduler(t, err)
+		c.Snapshot = snapshot(t, s)
+		note := Notification{RunID: id, AttemptID: job.ID, Response: Response{Wait: wait}}
+		checkScheduler(t, s.accept(t.Context(), &c, &note, nil, true))
+		_, err = DecideRecovery(t.Context(), s.Store, s.Key, id, job.ID, "retry")
+		checkScheduler(t, err)
+		c.Snapshot = snapshot(t, s)
+		if queued {
+			_, err = s.applyRecovery(t.Context(), &c, time.Now(), nil)
+			checkScheduler(t, err)
+			c.Snapshot = snapshot(t, s)
+		}
+		checkScheduler(t, InvalidateRetryInput(t.Context(), s.Store, s.Key, c.Snapshot, c.graph))
+		got := snapshot(t, s)
+		r, err := PendingRecovery(got, id, job.ID)
+		checkScheduler(t, err)
+		if !r.InputUnavailable || got.State.Nodes[id].Status != WaitingRecovery || len(got.Attempts[id]) != 1 {
+			t.Fatal(got)
+		}
+		_, err = DecideRecovery(t.Context(), s.Store, s.Key, id, job.ID, "fail")
+		checkScheduler(t, err)
+		checkScheduler(t, s.Run(t.Context(), nil))
+		if snapshot(t, s).State.Status != "failed" {
+			t.Fatal("retry dispatched without original input")
+		}
 	}
 }

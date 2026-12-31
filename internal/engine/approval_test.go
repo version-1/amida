@@ -79,3 +79,33 @@ func TestChildApprovalPausesAncestorTimeout(t *testing.T) {
 		}
 	})
 }
+
+func TestRestoreMonitorClosesOldApprovals(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, reopen := persistentScheduler(t, Graph{Nodes: map[string]Node{"start": {ActionTimeout: time.Second}}})
+		s.Execute = func(ctx context.Context, d Dispatch) Response {
+			codex.ApprovalWait(ctx)(2)
+			<-ctx.Done()
+			return Response{}
+		}
+		runUntilIdle(t, s)
+		reopen()
+		time.Sleep(10 * time.Second)
+		start := time.Now()
+		s.Reconcile = func(ctx context.Context, d Dispatch) (*Response, Monitor) {
+			return nil, func() Response {
+				select {
+				case <-ctx.Done():
+				case <-time.After(time.Minute):
+					t.Error("stale approval paused the action")
+				}
+				return Response{}
+			}
+		}
+		checkScheduler(t, s.Run(t.Context(), nil))
+		snap := snapshot(t, *s)
+		if time.Since(start) != time.Second || snap.State.Status != "failed" || len(snap.Attempts["run/1"]) != 1 {
+			t.Fatal(time.Since(start), snap)
+		}
+	})
+}

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"time"
 
 	"github.com/version-1/amida/internal/store"
@@ -170,7 +171,7 @@ func (s Scheduler) expire(ctx context.Context, c *checkpoint, workers map[string
 	return false, nil
 }
 
-func (s Scheduler) recover(ctx context.Context, c *checkpoint, workers map[string]context.CancelFunc, checked map[string]bool) Notification {
+func (s Scheduler) recover(ctx context.Context, c *checkpoint, workers map[string]context.CancelFunc, checked map[string]bool, done chan<- Notification, group *sync.WaitGroup) (Notification, bool) {
 	for _, w := range c.current().Pending {
 		if w.Child != nil || (w.Phase != Running && w.Phase != Cancelling) {
 			continue
@@ -180,11 +181,27 @@ func (s Scheduler) recover(ctx context.Context, c *checkpoint, workers map[strin
 			continue
 		}
 		checked[a.ID] = true
-		if r := s.Reconcile(ctx, a); r != nil {
-			return Notification{RunID: w.Run.ID, AttemptID: a.ID, Response: *r}
+		path, _ := s.path(c, w)
+		job := Dispatch{Node: s.Graph.Nodes[w.Run.NodeID], Work: w, ID: a.ID, Workspace: path, State: c.current().State}
+		child, cancel := c.invocationContext(ctx, job, done)
+		r, monitor := s.Reconcile(child, job)
+		if monitor != nil {
+			workers[a.ID] = cancel
+			watch(ctx, group, done, job, monitor)
+			// The previous daemon's approval requests cannot be answered on
+			// this connection. New ones arrive through the monitor.
+			if count := c.State.Nodes[w.Run.ID].Approvals; count > 0 && w.Phase == Running {
+				return Notification{RunID: w.Run.ID, AttemptID: a.ID, approvalDelta: -count}, true
+			}
+			return Notification{}, true
 		}
+		cancel()
+		if r != nil {
+			return Notification{RunID: w.Run.ID, AttemptID: a.ID, Response: *r}, true
+		}
+		return Notification{}, true
 	}
-	return Notification{}
+	return Notification{}, false
 }
 
 func (c *checkpoint) workerContext(ctx context.Context, id string) (context.Context, context.CancelFunc) {

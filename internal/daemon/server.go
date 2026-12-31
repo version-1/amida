@@ -100,6 +100,8 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config C
 		_ = server.Close()
 		return err
 	case <-ctx.Done():
+		// Stop dispatch before waiting for HTTP handlers to drain.
+		h.stop()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {

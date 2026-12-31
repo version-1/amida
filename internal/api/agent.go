@@ -100,6 +100,9 @@ func monitorAgent(ctx context.Context, app *codex.Supervisor, db *store.Store, t
 	var observation codex.TurnObservation
 	for {
 		event, err := turn.NextEvent(ctx)
+		if err != nil && context.Cause(ctx) == errShutdown {
+			return engine.Response{}, observation, errShutdown
+		}
 		if err != nil && ctx.Err() != nil {
 			stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
@@ -124,16 +127,22 @@ func monitorAgent(ctx context.Context, app *codex.Supervisor, db *store.Store, t
 			}
 			event = *observation.Completion
 		}
-		result, done := turn.Accept(ctx, event)
-		if !done {
-			continue
+		if response, done := acceptAgent(ctx, turn, event); done {
+			return response, observation, nil
 		}
-		out := engine.Result{Error: engine.ErrorClass(result.Failure), Output: result.Output, Artifacts: result.Artifacts, At: time.Now()}
-		if result.Canceled {
-			out.Error = engine.Execution
-		}
-		return engine.Response{Result: out, AfterCommit: turn.Complete}, observation, nil
 	}
+}
+
+func acceptAgent(ctx context.Context, turn *action.AgentTurn, event codex.Event) (engine.Response, bool) {
+	result, done := turn.Accept(ctx, event)
+	if !done {
+		return engine.Response{}, false
+	}
+	out := engine.Result{Error: engine.ErrorClass(result.Failure), Output: result.Output, Artifacts: result.Artifacts, At: time.Now()}
+	if result.Canceled {
+		out.Error = engine.Execution
+	}
+	return engine.Response{Result: out, AfterCommit: turn.Complete}, true
 }
 
 // Compare paths and file metadata without reading contents or following links.

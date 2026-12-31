@@ -160,20 +160,20 @@ func TestRestoreUnknownAttempt(t *testing.T) {
 		first := snapshot(t, *s).Attempts["run/1"][0]
 		time.Sleep(2 * time.Second)
 		checks := 0
-		s.Reconcile = func(aCtx context.Context, a store.Attempt) *Response {
+		s.Reconcile = func(aCtx context.Context, a Dispatch) (*Response, Monitor) {
 			checks++
 			if a.ID != first.ID {
 				t.Error(a)
 			}
-			return nil
+			return nil, nil
 		}
 		runUntilIdle(t, s)
 		if calls != 1 || checks != 1 || snapshot(t, *s).Attempts["run/1"][0].Status != "running" {
 			t.Fatal(calls, checks)
 		}
 		reopen()
-		s.Reconcile = func(context.Context, store.Attempt) *Response {
-			return &Response{Result: Result{Output: "already written"}}
+		s.Reconcile = func(context.Context, Dispatch) (*Response, Monitor) {
+			return &Response{Result: Result{Output: "already written"}}, nil
 		}
 		checkScheduler(t, s.Run(t.Context(), nil))
 		if calls != 1 || snapshot(t, *s).State.Status != "succeeded" {
@@ -230,6 +230,31 @@ func TestRestoreExpiredBackoff(t *testing.T) {
 		g := savedGraph(t, s)
 		if calls != 1 || g.Outcome() != Failed || len(g.State.Run.Attempts) != 1 || !g.State.Run.RetryAt.IsZero() {
 			t.Fatal(g)
+		}
+	})
+}
+
+func TestRestoreExpiredMonitor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, reopen := persistentScheduler(t, Graph{Nodes: map[string]Node{"start": {ActionTimeout: time.Second}}})
+		s.Execute = func(ctx context.Context, d Dispatch) Response { <-ctx.Done(); return Response{} }
+		runUntilIdle(t, s)
+		reopen()
+		time.Sleep(2 * time.Second)
+		s.Reconcile = func(ctx context.Context, d Dispatch) (*Response, Monitor) {
+			return nil, func() Response {
+				select {
+				case <-ctx.Done():
+				case <-time.After(time.Minute):
+					t.Error("expired monitor not cancelled")
+				}
+				return Response{}
+			}
+		}
+		checkScheduler(t, s.Run(t.Context(), nil))
+		snap := snapshot(t, *s)
+		if snap.State.Status != "failed" || len(snap.Attempts["run/1"]) != 1 {
+			t.Fatal(snap)
 		}
 	})
 }

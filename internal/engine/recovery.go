@@ -29,7 +29,7 @@ type Recovery struct {
 }
 
 func (r Recovery) Wait() (*store.WaitState, error) {
-	if r.AttemptID == "" || r.ThreadID == "" || r.Decision != "" || r.Stopped && r.TurnID == "" {
+	if r.AttemptID == "" || (r.ThreadID == "" && !r.InputUnavailable) || r.Decision != "" || r.Stopped && r.TurnID == "" {
 		return nil, ErrRecovery
 	}
 	if r.History == nil {
@@ -155,4 +155,56 @@ func DecideRecovery(ctx context.Context, db RunStore, key store.RunKey, node, at
 		}
 		return r, nil
 	}
+}
+
+// InvalidateRetryInput runs before starting the new scheduler. A manual retry
+// can be decided or already queued when its in-memory input disappears.
+// Preserve the decision event, but require a fresh Fail or Cancel decision.
+func InvalidateRetryInput(ctx context.Context, db RunStore, key store.RunKey, snap store.Snapshot, graph GraphRun) error {
+	c := checkpoint{Snapshot: snap, graph: graph}
+	changed := false
+	var visit func(*GraphRun) error
+	visit = func(g *GraphRun) error {
+		for i := range g.Pending {
+			w := &g.Pending[i]
+			if w.Child != nil {
+				if err := visit(w.Child.Run); err != nil {
+					return err
+				}
+				continue
+			}
+			id := w.Run.ID
+			wait := c.State.Waits[id]
+			if wait.Kind != WaitingRecovery {
+				continue
+			}
+			var r Recovery
+			if err := json.Unmarshal(wait.Data, &r); err != nil {
+				return err
+			}
+			if !r.Stopped || r.InputUnavailable || (r.Decision != "" && r.Decision != "retry") {
+				continue
+			}
+			r.InputUnavailable = true
+			r.Decision, r.Impact = "", ""
+			w.Phase = Waiting
+			wait.Data, _ = json.Marshal(r)
+			c.State.Waits[id] = wait
+			changed = true
+		}
+		return nil
+	}
+	if err := visit(&c.graph); err != nil {
+		return err
+	}
+	if !changed {
+		return nil
+	}
+	c.syncNodes(nil)
+	data, err := json.Marshal(c.graph)
+	if err != nil {
+		return err
+	}
+	c.State.Data = data
+	return db.UpdateRun(ctx, key, store.RunUpdate{ExpectedPosition: c.Position, State: c.State, Event: store.Event{Kind: "recovery_input_unavailable"}})
 }

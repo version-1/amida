@@ -108,5 +108,11 @@ func (p *runPlan) Scheduler(service project.Service, app *codex.Supervisor, key 
 		result.At = time.Now()
 		return engine.Response{Result: result}
 	}
-	return engine.Scheduler{Key: key, Graph: p.Graph, Slots: p.Graph.MaxParallel, Root: root.Path(), Fork: fork, Isolate: isolate, Execute: execute}
+	reconcile := func(ctx context.Context, d engine.Dispatch) (*engine.Response, engine.Monitor) {
+		mu.RLock()
+		work := spaces[d.Workspace]
+		mu.RUnlock()
+		return reconcileAttempt(ctx, app, service, key, work, d)
+	}
+	return engine.Scheduler{Reconcile: reconcile, Key: key, Graph: p.Graph, Slots: p.Graph.MaxParallel, Root: root.Path(), Fork: fork, Isolate: isolate, Execute: execute}
 }
