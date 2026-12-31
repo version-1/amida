@@ -6,6 +6,30 @@
  */
 import * as zod from "zod";
 
+export const getCodexStatus200ResponseGenerationMin = 0;
+
+export const getCodexStatus200Response = zod.object({
+  state: zod.enum([
+    "idle",
+    "starting",
+    "ready",
+    "unavailable",
+    "disconnected",
+    "backoff",
+    "manual",
+    "stopped",
+  ]),
+  generation: zod.number().min(getCodexStatus200ResponseGenerationMin),
+  authenticated: zod.boolean(),
+  requiresAuth: zod.boolean(),
+  models: zod.array(
+    zod.object({
+      id: zod.string(),
+      efforts: zod.array(zod.string()),
+    }),
+  ),
+});
+
 export const listSecrets200ResponseMax = 120;
 
 export const listSecrets200ResponseRegExp = new RegExp(

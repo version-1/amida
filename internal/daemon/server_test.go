@@ -9,15 +9,22 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/version-1/amida/internal/api"
+	"github.com/version-1/amida/internal/codex"
 )
 
 func TestRoutes(t *testing.T) {
-	h := handler(fstest.MapFS{"index.html": {Data: []byte("home")}}, api.NewAccess("example.com", "token", uuid.New()), Config{OwnsRun: func(context.Context, uuid.UUID, string) bool { return true }})
+	t.Setenv("PATH", t.TempDir())
+	app := codex.NewSupervisor()
+	app.Start(t.Context())
+	defer func() { _ = app.Stop() }()
+	h := handler(t.Context(), app, fstest.MapFS{"index.html": {Data: []byte("home")}}, api.NewAccess("example.com", "token", uuid.New()), Config{OwnsRun: func(context.Context, uuid.UUID, string) bool { return true }})
 	for _, tc := range []struct {
 		method, path string
 		status       int
 	}{
 		{"GET", "/", 200},
+		{"GET", "/api/v1/codex", 200},
+		{"POST", "/api/v1/codex/restart", 202},
 		{"GET", "/api/v1/health", 200},
 		{"POST", "/api/v1/health", 405},
 		{"GET", "/api/v1/workflows", 501},
@@ -29,6 +36,13 @@ func TestRoutes(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(tc.method, tc.path, nil)
+		if tc.path == "/api/v1/codex" || tc.path == "/api/v1/codex/restart" {
+			unauth := httptest.NewRecorder()
+			h.ServeHTTP(unauth, req.Clone(t.Context()))
+			if unauth.Code != 401 {
+				t.Errorf("unauthenticated %s: %d", tc.path, unauth.Code)
+			}
+		}
 		req.Header.Set("Authorization", "Bearer token")
 		h.ServeHTTP(rec, req)
 		if rec.Code != tc.status {

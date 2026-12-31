@@ -17,13 +17,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/version-1/amida/internal/api"
 	"github.com/version-1/amida/internal/cli"
+	"github.com/version-1/amida/internal/codex"
 	"github.com/version-1/amida/internal/project"
 )
 
-func handler(assets fs.FS, access *api.Access, config Config) http.Handler {
+func handler(ctx context.Context, app *codex.Supervisor, assets fs.FS, access *api.Access, config Config) http.Handler {
 	router := chi.NewRouter()
 	router.Use(access.Local)
-	api.Register(router, access, config.OwnsRun, config.Projects)
+	api.RegisterWithCodex(router, access, config.OwnsRun, config.Projects, ctx, app)
 	router.Get("/*", http.FileServerFS(assets).ServeHTTP)
 	return router
 }
@@ -35,13 +36,12 @@ type Config struct {
 	OwnsRun  api.OwnsResource
 }
 
-func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config Config) error {
+func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config Config) (result error) {
 	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = listener.Close() }()
-
 	token := cli.NewToken()
 	mask := new(project.Mask)
 	mask.Add(token)
@@ -68,9 +68,13 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config C
 	}
 	access := api.NewAccess(listener.Addr().String(), token, config.Instance)
 
+	app := codex.NewSupervisor()
+	app.Start(ctx)
+	defer func() { result = errors.Join(result, app.Stop()) }()
+
 	server := &http.Server{
+		Handler:           handler(ctx, app, assets, access, config),
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
-		Handler:           handler(assets, access, config),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       time.Minute,
 		BaseContext:       func(net.Listener) context.Context { return ctx },

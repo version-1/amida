@@ -19,6 +19,18 @@ const (
 	LocalTokenScopes     = "LocalToken.Scopes"
 )
 
+// Defines values for CodexStatusState.
+const (
+	Backoff      CodexStatusState = "backoff"
+	Disconnected CodexStatusState = "disconnected"
+	Idle         CodexStatusState = "idle"
+	Manual       CodexStatusState = "manual"
+	Ready        CodexStatusState = "ready"
+	Starting     CodexStatusState = "starting"
+	Stopped      CodexStatusState = "stopped"
+	Unavailable  CodexStatusState = "unavailable"
+)
+
 // Defines values for FileEntryKind.
 const (
 	FileEntryKindGraph    FileEntryKind = "graph"
@@ -68,6 +80,24 @@ type Artifact struct {
 	RunId     openapi_types.UUID   `json:"runId"`
 	Size      int64                `json:"size"`
 }
+
+// CodexModel defines model for CodexModel.
+type CodexModel struct {
+	Efforts []string `json:"efforts"`
+	Id      string   `json:"id"`
+}
+
+// CodexStatus defines model for CodexStatus.
+type CodexStatus struct {
+	Authenticated bool             `json:"authenticated"`
+	Generation    int64            `json:"generation"`
+	Models        []CodexModel     `json:"models"`
+	RequiresAuth  bool             `json:"requiresAuth"`
+	State         CodexStatusState `json:"state"`
+}
+
+// CodexStatusState defines model for CodexStatus.State.
+type CodexStatusState string
 
 // Directory defines model for Directory.
 type Directory struct {
@@ -278,6 +308,12 @@ type ServerInterface interface {
 	// (GET /api/v1/artifacts/{id}/content)
 	DownloadArtifact(w http.ResponseWriter, r *http.Request, id ArtifactId)
 
+	// (GET /api/v1/codex)
+	GetCodexStatus(w http.ResponseWriter, r *http.Request)
+
+	// (POST /api/v1/codex/restart)
+	RestartCodex(w http.ResponseWriter, r *http.Request)
+
 	// (GET /api/v1/health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
 
@@ -358,6 +394,16 @@ func (_ Unimplemented) GetArtifact(w http.ResponseWriter, r *http.Request, id Ar
 
 // (GET /api/v1/artifacts/{id}/content)
 func (_ Unimplemented) DownloadArtifact(w http.ResponseWriter, r *http.Request, id ArtifactId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/codex)
+func (_ Unimplemented) GetCodexStatus(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/codex/restart)
+func (_ Unimplemented) RestartCodex(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -554,6 +600,50 @@ func (siw *ServerInterfaceWrapper) DownloadArtifact(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DownloadArtifact(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCodexStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetCodexStatus(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCodexStatus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestartCodex operation middleware
+func (siw *ServerInterfaceWrapper) RestartCodex(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestartCodex(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1401,6 +1491,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/artifacts/{id}/content", wrapper.DownloadArtifact)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/codex", wrapper.GetCodexStatus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/codex/restart", wrapper.RestartCodex)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/health", wrapper.GetHealth)

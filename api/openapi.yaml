@@ -6,6 +6,22 @@ security:
   - LocalToken: []
   - BrowserSession: []
 paths:
+  /api/v1/codex:
+    get:
+      operationId: getCodexStatus
+      responses:
+        '200':
+          description: Shared App Server connection and available models
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CodexStatus' }
+  /api/v1/codex/restart:
+    post:
+      operationId: restartCodex
+      description: Resume supervision after repeated failures. Active servers are left running.
+      responses:
+        '202':
+          description: Recovery request accepted
   /api/v1/secrets:
     get:
       operationId: listSecrets
@@ -436,6 +452,27 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
   schemas:
+    CodexStatus:
+      type: object
+      required: [state, generation, authenticated, requiresAuth, models]
+      properties:
+        state:
+          type: string
+          enum: [idle, starting, ready, unavailable, disconnected, backoff, manual, stopped]
+        generation: { type: integer, format: int64, minimum: 0 }
+        authenticated: { type: boolean }
+        requiresAuth: { type: boolean }
+        models:
+          type: array
+          items: { $ref: '#/components/schemas/CodexModel' }
+    CodexModel:
+      type: object
+      required: [id, efforts]
+      properties:
+        id: { type: string }
+        efforts:
+          type: array
+          items: { type: string }
     FileEntry:
       type: object
       required: [path, kind]

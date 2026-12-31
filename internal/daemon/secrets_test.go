@@ -26,7 +26,7 @@ func TestSecrets(t *testing.T) {
 	id := uuid.New()
 	call := func(instance uuid.UUID, method, path, token string, status int) string {
 		t.Helper()
-		h := handler(fstest.MapFS{}, api.NewAccess("example.com", "test", instance), config)
+		h := handler(t.Context(), nil, fstest.MapFS{}, api.NewAccess("example.com", "test", instance), config)
 		req := httptest.NewRequest(method, "/api/v1/secrets"+path, strings.NewReader(`{"value":"do-not-emit"}`))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+token)
