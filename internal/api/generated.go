@@ -159,6 +159,9 @@ type RunEvent struct {
 // RunId defines model for RunId.
 type RunId = string
 
+// SecretRef defines model for SecretRef.
+type SecretRef = string
+
 // Settings defines model for Settings.
 type Settings struct {
 	Effort SettingsEffort `json:"effort"`
@@ -227,6 +230,12 @@ type StreamRunEventsParams struct {
 	LastEventID *EventPosition `json:"Last-Event-ID,omitempty"`
 }
 
+// PutSecretJSONBody defines parameters for PutSecret.
+type PutSecretJSONBody struct {
+	// Value At most 2560 UTF-8 bytes
+	Value *string `json:"value,omitempty"`
+}
+
 // StartRunJSONBody defines parameters for StartRun.
 type StartRunJSONBody struct {
 	Input   *map[string]interface{} `json:"input,omitempty"`
@@ -250,6 +259,9 @@ type UpdateSettingsJSONRequestBody = Settings
 
 // UpdateTrustJSONRequestBody defines body for UpdateTrust for application/json ContentType.
 type UpdateTrustJSONRequestBody = Trust
+
+// PutSecretJSONRequestBody defines body for PutSecret for application/json ContentType.
+type PutSecretJSONRequestBody PutSecretJSONBody
 
 // StartRunJSONRequestBody defines body for StartRun for application/json ContentType.
 type StartRunJSONRequestBody StartRunJSONBody
@@ -310,6 +322,15 @@ type ServerInterface interface {
 
 	// (GET /api/v1/runs/{id}/events)
 	StreamRunEvents(w http.ResponseWriter, r *http.Request, id RunId, params StreamRunEventsParams)
+
+	// (GET /api/v1/secrets)
+	ListSecrets(w http.ResponseWriter, r *http.Request)
+
+	// (DELETE /api/v1/secrets/{name})
+	RevokeSecret(w http.ResponseWriter, r *http.Request, name SecretRef)
+
+	// (PUT /api/v1/secrets/{name})
+	PutSecret(w http.ResponseWriter, r *http.Request, name SecretRef)
 
 	// (POST /api/v1/session)
 	CreateSession(w http.ResponseWriter, r *http.Request)
@@ -412,6 +433,21 @@ func (_ Unimplemented) CancelRun(w http.ResponseWriter, r *http.Request, id RunI
 
 // (GET /api/v1/runs/{id}/events)
 func (_ Unimplemented) StreamRunEvents(w http.ResponseWriter, r *http.Request, id RunId, params StreamRunEventsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/secrets)
+func (_ Unimplemented) ListSecrets(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /api/v1/secrets/{name})
+func (_ Unimplemented) RevokeSecret(w http.ResponseWriter, r *http.Request, name SecretRef) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /api/v1/secrets/{name})
+func (_ Unimplemented) PutSecret(w http.ResponseWriter, r *http.Request, name SecretRef) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1075,6 +1111,98 @@ func (siw *ServerInterfaceWrapper) StreamRunEvents(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListSecrets operation middleware
+func (siw *ServerInterfaceWrapper) ListSecrets(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSecrets(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeSecret operation middleware
+func (siw *ServerInterfaceWrapper) RevokeSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name SecretRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", chi.URLParam(r, "name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	ctx = context.WithValue(ctx, CSRFScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeSecret(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutSecret operation middleware
+func (siw *ServerInterfaceWrapper) PutSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name SecretRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", chi.URLParam(r, "name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	ctx = context.WithValue(ctx, CSRFScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutSecret(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateSession operation middleware
 func (siw *ServerInterfaceWrapper) CreateSession(w http.ResponseWriter, r *http.Request) {
 
@@ -1318,6 +1446,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/runs/{id}/events", wrapper.StreamRunEvents)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/secrets", wrapper.ListSecrets)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/secrets/{name}", wrapper.RevokeSecret)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/secrets/{name}", wrapper.PutSecret)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/session", wrapper.CreateSession)

@@ -17,7 +17,7 @@ func service(t *testing.T, home string) Service {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { check(t, db.Close()) })
-	return Service{db}
+	return Service{Store: db}
 }
 
 func check(t *testing.T, err error) {
