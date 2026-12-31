@@ -19,9 +19,15 @@ func TestNavigation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	router := chi.NewRouter()
-	var denied uuid.UUID
-	RegisterWithProjects(router, project.Service{Store: db}, func(_ *http.Request, id uuid.UUID) bool { return id != denied })
+	request := func(scope uuid.UUID, path string) *httptest.ResponseRecorder {
+		router := chi.NewRouter()
+		Register(router, NewAccess("example.com", "test", scope), nil, project.Service{Store: db})
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/navigation/"+path, nil)
+		req.Header.Set("Authorization", "Bearer test")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
 	project := uuid.Must(uuid.NewV7())
 	register := func() uuid.UUID {
 		instance, err := db.Register(ctx, project, t.TempDir())
@@ -46,24 +52,17 @@ func TestNavigation(t *testing.T) {
 	pending := create(a, store.RunState{Status: "running", Waits: map[string]store.WaitState{"w": {Kind: "approval"}, "other": {Kind: "timer"}}})
 	failed := create(a, store.RunState{Status: "failed"})
 	create(b, store.RunState{Status: "failed"})
-	get := func(path string, dst any) {
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/navigation/"+path, nil))
-		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), dst) != nil {
-			t.Fatal(rec.Code, rec.Body.String())
-		}
-	}
-	denied = b
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/navigation/"+b.String(), nil))
+	rec := request(a, b.String())
 	if rec.Code != 403 {
 		t.Fatal(rec.Code)
 	}
-	denied = uuid.Nil
 	check := func(instance uuid.UUID, query string, count int) []NavigationTarget {
 		t.Helper()
 		var items []NavigationTarget
-		get(instance.String()+query, &items)
+		rec := request(instance, instance.String()+query)
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &items) != nil {
+			t.Fatal(rec.Code, rec.Body.String())
+		}
 		if len(items) != count {
 			t.Fatalf("%s: %+v", query, items)
 		}

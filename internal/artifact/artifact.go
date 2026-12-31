@@ -22,8 +22,8 @@ type Service struct {
 	base string
 }
 
-func New(db *store.Store, dataDir string) *Service {
-	return &Service{db, dataDir}
+func New(db *store.Store) *Service {
+	return &Service{db, db.DataDir()}
 }
 
 // Output is supplied by the scheduler from a validated output declaration.

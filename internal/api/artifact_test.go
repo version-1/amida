@@ -2,8 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"github.com/version-1/amida/internal/project"
 	"io"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -45,7 +45,7 @@ func TestArtifactHistory(t *testing.T) {
 	db, err := store.Open(ctx, dir)
 	check(t, err)
 	defer func() { _ = db.Close() }()
-	s := artifact.New(db, dir)
+	s := artifact.New(db)
 	w, out := setupArtifact(t, db, dir)
 	other, foreign := setupArtifact(t, db, dir)
 	a, err := s.Register(ctx, w, out)
@@ -89,13 +89,16 @@ func TestArtifactHistory(t *testing.T) {
 		t.Fatal(items, err)
 	}
 
-	router := chi.NewRouter()
 	instance := out.InstanceID
-	RegisterWithArtifacts(router, ArtifactRoutes{s, func(*http.Request) uuid.UUID { return instance }})
+	token := "Bearer test"
 	get := func(path string, status int) string {
 		t.Helper()
 		rr := httptest.NewRecorder()
-		router.ServeHTTP(rr, httptest.NewRequest("GET", "/api/v1/artifacts"+path, nil))
+		router := chi.NewRouter()
+		Register(router, NewAccess("example.com", "test", instance), nil, project.Service{Store: db})
+		req := httptest.NewRequest("GET", "/api/v1/artifacts"+path, nil)
+		req.Header.Set("Authorization", token)
+		router.ServeHTTP(rr, req)
 		if rr.Code != status {
 			t.Fatal(rr.Code, rr.Body.String())
 		}
@@ -107,6 +110,9 @@ func TestArtifactHistory(t *testing.T) {
 	if !reflect.DeepEqual(got, metadata(b)) || get(path+"/content", 200) != "BB" {
 		t.Fatal(got)
 	}
+	token = ""
+	get(path+"/content", 401)
+	token = "Bearer test"
 	instance = foreign.InstanceID
 	get(path, 404)
 	get(path+"/content?instance="+out.InstanceID.String(), 404)
@@ -123,7 +129,7 @@ func TestInterruptedArtifact(t *testing.T) {
 	db, err := store.Open(ctx, dir)
 	check(t, err)
 	w, out := setupArtifact(t, db, dir)
-	s := artifact.New(db, dir)
+	s := artifact.New(db)
 	a, err := s.Register(ctx, w, out)
 	check(t, err)
 	out.NodeRunID = "missing"
@@ -134,7 +140,7 @@ func TestInterruptedArtifact(t *testing.T) {
 	db, err = store.Open(ctx, dir)
 	check(t, err)
 	defer func() { _ = db.Close() }()
-	s = artifact.New(db, dir)
+	s = artifact.New(db)
 	ids, err := s.Unreferenced(ctx, out.InstanceID)
 	check(t, err)
 	if len(ids) != 1 || ids[0] == a.ID {
@@ -152,7 +158,7 @@ func TestArtifactEscape(t *testing.T) {
 	check(t, err)
 	defer func() { _ = db.Close() }()
 	w, out := setupArtifact(t, db, dir)
-	s := artifact.New(db, dir)
+	s := artifact.New(db)
 	outside := t.TempDir()
 	secret := filepath.Join(outside, "secret")
 	check(t, os.WriteFile(secret, []byte("x"), 0600))

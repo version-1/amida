@@ -9,32 +9,28 @@ import (
 	"github.com/version-1/amida/internal/store"
 )
 
-// Instance must resolve only the authenticated request context.
-type ArtifactRoutes struct {
-	Service  *artifact.Service
-	Instance func(*http.Request) uuid.UUID
-}
-
-func (a ArtifactRoutes) scope(w http.ResponseWriter, r *http.Request) uuid.UUID {
-	if a.Service != nil && a.Instance != nil {
-		if id := a.Instance(r); id != uuid.Nil {
-			return id
-		}
+func (s server) artifactScope(w http.ResponseWriter, r *http.Request) (*artifact.Service, uuid.UUID) {
+	id := Instance(r)
+	if id == uuid.Nil {
+		writeJSON(w, 403, ApiError{Code: "forbidden", Message: "Instance access required"})
+		return nil, uuid.Nil
 	}
-	writeJSON(w, 403, ApiError{Code: "forbidden", Message: "Instance access required"})
-	return uuid.Nil
+	if !s.allowed(w, r, id) {
+		return nil, uuid.Nil
+	}
+	return artifact.New(s.service.Store), id
 }
 
 func metadata(a store.Artifact) Artifact {
 	return Artifact{Id: a.ID, RunId: a.RunID, NodeRunId: a.NodeRunID, InputIds: a.Inputs, Name: a.Name, MediaType: a.MediaType, Size: a.Size}
 }
 
-func (a ArtifactRoutes) ListArtifacts(w http.ResponseWriter, r *http.Request) {
-	instance := a.scope(w, r)
+func (s server) ListArtifacts(w http.ResponseWriter, r *http.Request) {
+	service, instance := s.artifactScope(w, r)
 	if instance == uuid.Nil {
 		return
 	}
-	list, err := a.Service.List(r.Context(), instance)
+	list, err := service.List(r.Context(), instance)
 	if err != nil {
 		writeJSON(w, 500, ApiError{Code: "storage", Message: "Cannot list artifacts"})
 		return
@@ -50,12 +46,12 @@ func artifactMissing(w http.ResponseWriter) {
 	writeJSON(w, 404, ApiError{Code: "not_found", Message: "Artifact not found"})
 }
 
-func (a ArtifactRoutes) GetArtifact(w http.ResponseWriter, r *http.Request, id ArtifactId) {
-	instance := a.scope(w, r)
+func (s server) GetArtifact(w http.ResponseWriter, r *http.Request, id ArtifactId) {
+	service, instance := s.artifactScope(w, r)
 	if instance == uuid.Nil {
 		return
 	}
-	item, err := a.Service.Get(r.Context(), instance, id)
+	item, err := service.Get(r.Context(), instance, id)
 	if err != nil {
 		artifactMissing(w)
 		return
@@ -63,12 +59,12 @@ func (a ArtifactRoutes) GetArtifact(w http.ResponseWriter, r *http.Request, id A
 	writeJSON(w, 200, metadata(item))
 }
 
-func (a ArtifactRoutes) DownloadArtifact(w http.ResponseWriter, r *http.Request, id ArtifactId) {
-	instance := a.scope(w, r)
+func (s server) DownloadArtifact(w http.ResponseWriter, r *http.Request, id ArtifactId) {
+	service, instance := s.artifactScope(w, r)
 	if instance == uuid.Nil {
 		return
 	}
-	file, err := a.Service.Open(r.Context(), instance, id)
+	file, err := service.Open(r.Context(), instance, id)
 	if err != nil {
 		artifactMissing(w)
 		return

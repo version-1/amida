@@ -1,14 +1,18 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"testing"
 	"testing/fstest"
+
+	"github.com/google/uuid"
+	"github.com/version-1/amida/internal/api"
 )
 
 func TestRoutes(t *testing.T) {
-	h := handler(fstest.MapFS{"index.html": {Data: []byte("home")}})
+	h := handler(fstest.MapFS{"index.html": {Data: []byte("home")}}, api.NewAccess("example.com", "token", uuid.New()), Config{OwnsRun: func(context.Context, uuid.UUID, string) bool { return true }})
 	for _, tc := range []struct {
 		method, path string
 		status       int
@@ -24,7 +28,9 @@ func TestRoutes(t *testing.T) {
 		{"GET", "/assets/missing.js", 404},
 	} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		req.Header.Set("Authorization", "Bearer token")
+		h.ServeHTTP(rec, req)
 		if rec.Code != tc.status {
 			t.Errorf("%s %s: got %d, want %d", tc.method, tc.path, rec.Code, tc.status)
 		}
