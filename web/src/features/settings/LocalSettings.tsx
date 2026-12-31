@@ -6,6 +6,7 @@ import s from "../project/Project.module.css";
 export function useCodex() {
   const [info, setInfo] = useState<Codex | null>();
   const [attempt, retry] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Manual refresh cancels and restarts polling.
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -92,6 +93,7 @@ function Secrets({ id }: { id: string }) {
   const [error, report] = useState("");
   const [busy, wait] = useState(true);
   const [version, reload] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reload invalidates the previous list after a failed write.
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;

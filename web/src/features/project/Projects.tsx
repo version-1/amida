@@ -15,6 +15,7 @@ export function Projects({ current, select, settings, create }: {
   const [error, report] = useState("");
   const [busy, wait] = useState(false);
   const mounted = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Retry explicitly starts a fresh registry request.
   useEffect(() => {
     mounted.current = true;
     const controller = new AbortController();
@@ -23,7 +24,7 @@ export function Projects({ current, select, settings, create }: {
       if (!signal.aborted) setList(items);
     }, () => { if (!signal.aborted) setFailed(true); });
     return () => { controller.abort(); mounted.current = false; };
-  }, [retry, current?.instanceId]);
+  }, [retry]);
 
   async function run(load: () => Promise<Profile>) {
     wait(true);
