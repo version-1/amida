@@ -119,11 +119,8 @@ func (e Executor) Run(ctx context.Context, a Attempt) Result {
 		return r
 	}
 
-	var output any
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	if !utf8.Valid(data) || decoder.Decode(&output) != nil || len(bytes.Trim(data[decoder.InputOffset():], " \r\n\t")) != 0 ||
-		a.OutputSchema.Validate(output) != nil || containsSecret(output, secrets) {
+	output, ok := decodeOutput(data, a.OutputSchema, secrets)
+	if !ok {
 		r.Failure = Validation
 		return r
 	}
@@ -131,6 +128,19 @@ func (e Executor) Run(ctx context.Context, a Attempt) Result {
 		r.Output = output
 	}
 	return r
+}
+
+func decodeOutput(data []byte, schema *workflow.Schema, secrets map[string]string) (any, bool) {
+	if len(data) > maxOutput {
+		return nil, false
+	}
+	var output any
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if !utf8.Valid(data) || decoder.Decode(&output) != nil || len(bytes.Trim(data[decoder.InputOffset():], " \r\n\t")) != 0 || schema.Validate(output) != nil || containsSecret(output, secrets) {
+		return nil, false
+	}
+	return output, true
 }
 
 func (e Executor) resolve(ctx context.Context, a Attempt) (map[string]any, map[string]string, Failure) {

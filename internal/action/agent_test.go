@@ -65,6 +65,18 @@ func TestAgentServer(t *testing.T) {
 				break
 			}
 			expected := 5
+			if os.Getenv("AMIDA_STRUCTURED") == "1" {
+				expected++
+				schema, _ := p["outputSchema"].(map[string]any)
+				if schema["type"] != "object" {
+					os.Exit(8)
+				}
+				items := p["input"].([]any)
+				text := items[0].(map[string]any)["text"].(string)
+				if err := os.WriteFile(filepath.Join(p["cwd"].(string), "received"), []byte(text), 0600); err != nil {
+					os.Exit(9)
+				}
+			}
 			if turns == 1 && p["cwd"] == "/override" {
 				expected++
 				if p["outputSchema"] == nil {
