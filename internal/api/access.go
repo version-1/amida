@@ -113,16 +113,22 @@ func Instance(r *http.Request) uuid.UUID {
 // Protect applies to REST, streams, artifact downloads and approval responses.
 // Resource handlers must resolve IDs within Instance(r).
 func (a *Access) Protect(next http.Handler) http.Handler {
-	return a.Local(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if status := a.authenticate(r); status != 0 {
-			deny(w, status)
-			return
-		}
+	return a.authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if a.instance == uuid.Nil {
 			deny(w, 403)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), instanceKey{}, a.instance)))
+	}))
+}
+
+func (a *Access) authenticated(next http.Handler) http.Handler {
+	return a.Local(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if status := a.authenticate(r); status != 0 {
+			deny(w, status)
+			return
+		}
+		next.ServeHTTP(w, r)
 	}))
 }
 

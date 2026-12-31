@@ -24,6 +24,15 @@ func TestBinaryRestart(t *testing.T) {
 	if binary == "" {
 		t.Skip("make test-go builds and supplies the binary")
 	}
+	// Keep the executable away from the checkout and any sibling assets.
+	data, err := os.ReadFile(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary = t.TempDir() + "/amida"
+	if err := os.WriteFile(binary, data, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	home := t.TempDir()
 	port := "0"
 	for _, signal := range []os.Signal{syscall.SIGTERM, os.Interrupt} {
@@ -51,8 +60,8 @@ func serveOnce(t *testing.T, binary, home, port string, signal os.Signal) string
 	}
 	defer func() {
 		if cmd.ProcessState == nil {
-			cmd.Process.Kill()
-			cmd.Wait()
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
 		}
 	}()
 	line, err := bufio.NewReader(stdout).ReadString('\n')
@@ -73,7 +82,7 @@ func serveOnce(t *testing.T, binary, home, port string, signal os.Signal) string
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		body, err := io.ReadAll(res.Body)
 		if err != nil || res.StatusCode != 200 {
 			t.Fatalf("%s: %s, %v", path, res.Status, err)
@@ -114,7 +123,7 @@ func serveOnce(t *testing.T, binary, home, port string, signal os.Signal) string
 	if err != nil {
 		t.Fatal(err)
 	}
-	response.Body.Close()
+	_ = response.Body.Close()
 	// The token authenticates, but no Instance was selected at startup.
 	if response.StatusCode != http.StatusForbidden {
 		t.Fatalf("unscoped request: %s", response.Status)

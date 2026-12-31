@@ -12,7 +12,7 @@ import (
 )
 
 func TestRoutes(t *testing.T) {
-	h := handler(fstest.MapFS{"index.html": {Data: []byte("home")}}, api.NewAccess("example.com", "token", uuid.New()), func(context.Context, uuid.UUID, string) bool { return true })
+	h := handler(fstest.MapFS{"index.html": {Data: []byte("home")}}, api.NewAccess("example.com", "token", uuid.New()), Config{OwnsRun: func(context.Context, uuid.UUID, string) bool { return true }})
 	for _, tc := range []struct {
 		method, path string
 		status       int

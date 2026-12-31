@@ -18,6 +18,134 @@ export const createSessionDefaultResponse = zod.object({
   message: zod.string().min(1),
 });
 
+export const recentProjects200ResponseItem = zod.object({
+  projectId: zod.string().uuid(),
+  instanceId: zod.string().uuid(),
+  path: zod.string(),
+  trusted: zod.boolean(),
+  settings: zod.object({
+    model: zod.string().describe("Empty to inherit"),
+    effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+  }),
+});
+export const recentProjects200Response = zod.array(
+  recentProjects200ResponseItem,
+);
+
+export const recentProjectsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const createProjectBody = zod.object({
+  path: zod.string().min(1).describe("Existing directory"),
+});
+
+export const createProject200Response = zod.object({
+  projectId: zod.string().uuid(),
+  instanceId: zod.string().uuid(),
+  path: zod.string(),
+  trusted: zod.boolean(),
+  settings: zod.object({
+    model: zod.string().describe("Empty to inherit"),
+    effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+  }),
+});
+
+export const createProjectDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const registerProjectBody = zod.object({
+  path: zod.string().min(1).describe("Existing directory"),
+});
+
+export const registerProject200Response = zod.object({
+  projectId: zod.string().uuid(),
+  instanceId: zod.string().uuid(),
+  path: zod.string(),
+  trusted: zod.boolean(),
+  settings: zod.object({
+    model: zod.string().describe("Empty to inherit"),
+    effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+  }),
+});
+
+export const registerProjectDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const reopenProjectParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const reopenProject200Response = zod.object({
+  projectId: zod.string().uuid(),
+  instanceId: zod.string().uuid(),
+  path: zod.string(),
+  trusted: zod.boolean(),
+  settings: zod.object({
+    model: zod.string().describe("Empty to inherit"),
+    effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+  }),
+});
+
+export const reopenProjectDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const updateSettingsParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const updateSettingsBody = zod.object({
+  model: zod.string().describe("Empty to inherit"),
+  effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+});
+
+export const updateSettings200Response = zod.object({
+  projectId: zod.string().uuid(),
+  instanceId: zod.string().uuid(),
+  path: zod.string(),
+  trusted: zod.boolean(),
+  settings: zod.object({
+    model: zod.string().describe("Empty to inherit"),
+    effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+  }),
+});
+
+export const updateSettingsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const updateTrustParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const updateTrustBody = zod.object({
+  trusted: zod.boolean(),
+});
+
+export const updateTrust200Response = zod.object({
+  projectId: zod.string().uuid(),
+  instanceId: zod.string().uuid(),
+  path: zod.string(),
+  trusted: zod.boolean(),
+  settings: zod.object({
+    model: zod.string().describe("Empty to inherit"),
+    effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+  }),
+});
+
+export const updateTrustDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
 export const getHealth200Response = zod.object({
   status: zod.enum(["ok"]),
 });

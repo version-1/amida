@@ -16,17 +16,19 @@ import (
 	"github.com/google/uuid"
 	"github.com/version-1/amida/internal/api"
 	"github.com/version-1/amida/internal/cli"
+	"github.com/version-1/amida/internal/project"
 )
 
-func handler(assets fs.FS, access *api.Access, run api.OwnsResource) http.Handler {
+func handler(assets fs.FS, access *api.Access, config Config) http.Handler {
 	router := chi.NewRouter()
 	router.Use(access.Local)
-	api.Register(router, access, run)
+	api.Register(router, access, config.OwnsRun, config.Projects)
 	router.Get("/*", http.FileServerFS(assets).ServeHTTP)
 	return router
 }
 
 type Config struct {
+	Projects project.Service
 	Dir      string
 	Instance uuid.UUID
 	OwnsRun  api.OwnsResource
@@ -37,7 +39,7 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config C
 	if err != nil {
 		return err
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 
 	token := cli.NewToken()
 	dir := filepath.Join(config.Dir, "run")
@@ -48,7 +50,7 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config C
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file.Name())
+	defer func() { _ = os.Remove(file.Name()) }()
 	_, writeErr := file.WriteString(token)
 	if err := file.Close(); err != nil {
 		return err
@@ -59,7 +61,7 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config C
 	access := api.NewAccess(listener.Addr().String(), token, config.Instance)
 
 	server := &http.Server{
-		Handler:           handler(assets, access, config.OwnsRun),
+		Handler:           handler(assets, access, config),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       time.Minute,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
@@ -72,13 +74,13 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config C
 
 	select {
 	case err := <-done:
-		server.Close()
+		_ = server.Close()
 		return err
 	case <-ctx.Done():
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {
-			server.Close()
+			_ = server.Close()
 			return err
 		}
 		if err := <-done; !errors.Is(err, http.ErrServerClosed) {

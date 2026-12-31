@@ -70,6 +70,46 @@ export interface ApiError {
   message: string;
 }
 
+export interface Directory {
+  /**
+   * Existing directory
+   * @minLength 1
+   */
+  path: string;
+}
+
+export interface Trust {
+  trusted: boolean;
+}
+
+export type SettingsEffort =
+  (typeof SettingsEffort)[keyof typeof SettingsEffort];
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const SettingsEffort = {
+  "": "",
+  none: "none",
+  minimal: "minimal",
+  low: "low",
+  medium: "medium",
+  high: "high",
+  xhigh: "xhigh",
+} as const;
+
+export interface Settings {
+  /** Empty to inherit */
+  model: string;
+  effort: SettingsEffort;
+}
+
+export interface Profile {
+  projectId: string;
+  instanceId: string;
+  path: string;
+  trusted: boolean;
+  settings: Settings;
+}
+
 /**
  * Run state and event position from one snapshot
  */
@@ -189,6 +229,279 @@ export const createSession = async (
     status: res.status,
     headers: res.headers,
   } as createSessionResponse;
+};
+
+export type recentProjectsResponse200 = {
+  data: Profile[];
+  status: 200;
+};
+
+export type recentProjectsResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type recentProjectsResponseSuccess = recentProjectsResponse200 & {
+  headers: Headers;
+};
+export type recentProjectsResponseError = recentProjectsResponseDefault & {
+  headers: Headers;
+};
+
+export type recentProjectsResponse =
+  | recentProjectsResponseSuccess
+  | recentProjectsResponseError;
+
+export const getRecentProjectsUrl = () => {
+  return `/api/v1/projects`;
+};
+
+export const recentProjects = async (
+  options?: RequestInit,
+): Promise<recentProjectsResponse> => {
+  const res = await fetch(getRecentProjectsUrl(), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: recentProjectsResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as recentProjectsResponse;
+};
+
+export type createProjectResponse200 = {
+  data: Profile;
+  status: 200;
+};
+
+export type createProjectResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type createProjectResponseSuccess = createProjectResponse200 & {
+  headers: Headers;
+};
+export type createProjectResponseError = createProjectResponseDefault & {
+  headers: Headers;
+};
+
+export type createProjectResponse =
+  | createProjectResponseSuccess
+  | createProjectResponseError;
+
+export const getCreateProjectUrl = () => {
+  return `/api/v1/projects`;
+};
+
+export const createProject = async (
+  directory: Directory,
+  options?: RequestInit,
+): Promise<createProjectResponse> => {
+  const res = await fetch(getCreateProjectUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(directory),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createProjectResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as createProjectResponse;
+};
+
+export type registerProjectResponse200 = {
+  data: Profile;
+  status: 200;
+};
+
+export type registerProjectResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type registerProjectResponseSuccess = registerProjectResponse200 & {
+  headers: Headers;
+};
+export type registerProjectResponseError = registerProjectResponseDefault & {
+  headers: Headers;
+};
+
+export type registerProjectResponse =
+  | registerProjectResponseSuccess
+  | registerProjectResponseError;
+
+export const getRegisterProjectUrl = () => {
+  return `/api/v1/projects/register`;
+};
+
+export const registerProject = async (
+  directory: Directory,
+  options?: RequestInit,
+): Promise<registerProjectResponse> => {
+  const res = await fetch(getRegisterProjectUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(directory),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: registerProjectResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as registerProjectResponse;
+};
+
+export type reopenProjectResponse200 = {
+  data: Profile;
+  status: 200;
+};
+
+export type reopenProjectResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type reopenProjectResponseSuccess = reopenProjectResponse200 & {
+  headers: Headers;
+};
+export type reopenProjectResponseError = reopenProjectResponseDefault & {
+  headers: Headers;
+};
+
+export type reopenProjectResponse =
+  | reopenProjectResponseSuccess
+  | reopenProjectResponseError;
+
+export const getReopenProjectUrl = (instanceId: string) => {
+  return `/api/v1/projects/${instanceId}/reopen`;
+};
+
+export const reopenProject = async (
+  instanceId: string,
+  options?: RequestInit,
+): Promise<reopenProjectResponse> => {
+  const res = await fetch(getReopenProjectUrl(instanceId), {
+    ...options,
+    method: "POST",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: reopenProjectResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as reopenProjectResponse;
+};
+
+export type updateSettingsResponse200 = {
+  data: Profile;
+  status: 200;
+};
+
+export type updateSettingsResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type updateSettingsResponseSuccess = updateSettingsResponse200 & {
+  headers: Headers;
+};
+export type updateSettingsResponseError = updateSettingsResponseDefault & {
+  headers: Headers;
+};
+
+export type updateSettingsResponse =
+  | updateSettingsResponseSuccess
+  | updateSettingsResponseError;
+
+export const getUpdateSettingsUrl = (instanceId: string) => {
+  return `/api/v1/projects/${instanceId}/settings`;
+};
+
+export const updateSettings = async (
+  instanceId: string,
+  settings: Settings,
+  options?: RequestInit,
+): Promise<updateSettingsResponse> => {
+  const res = await fetch(getUpdateSettingsUrl(instanceId), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(settings),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateSettingsResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as updateSettingsResponse;
+};
+
+export type updateTrustResponse200 = {
+  data: Profile;
+  status: 200;
+};
+
+export type updateTrustResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type updateTrustResponseSuccess = updateTrustResponse200 & {
+  headers: Headers;
+};
+export type updateTrustResponseError = updateTrustResponseDefault & {
+  headers: Headers;
+};
+
+export type updateTrustResponse =
+  | updateTrustResponseSuccess
+  | updateTrustResponseError;
+
+export const getUpdateTrustUrl = (instanceId: string) => {
+  return `/api/v1/projects/${instanceId}/trust`;
+};
+
+export const updateTrust = async (
+  instanceId: string,
+  trust: Trust,
+  options?: RequestInit,
+): Promise<updateTrustResponse> => {
+  const res = await fetch(getUpdateTrustUrl(instanceId), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(trust),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateTrustResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as updateTrustResponse;
 };
 
 export type getHealthResponse200 = {

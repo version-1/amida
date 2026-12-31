@@ -1,0 +1,49 @@
+name: Verify Amida
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    # Playwright 1.58.2 cannot install Chromium dependencies on Ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read tool versions
+        id: versions
+        run: awk '{ print $1 "=" $2 }' .tool-versions >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.versions.outputs.golang }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.versions.outputs.nodejs }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ steps.versions.outputs.bun }}
+      - name: Install Codex for schema generation
+        if: hashFiles('internal/codex/protocol/generate.mjs') != ''
+        run: npm install --global @openai/codex@0.180.0
+      - run: make verify
+      - name: Save development build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        uses: actions/upload-artifact@v4
+        with:
+          name: amida-development-linux-amd64
+          path: bin/amida
+          if-no-files-found: error
+      - name: Save release build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: amida-release-linux-amd64
+          path: bin/amida
+          if-no-files-found: error

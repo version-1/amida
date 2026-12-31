@@ -78,7 +78,7 @@ func (e Executor) request(ctx context.Context, d Definition, input []byte, hasIn
 	if err != nil {
 		return nil, networkFailure(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	switch res.StatusCode {
 	case http.StatusTooManyRequests:
 		return nil, RateLimit

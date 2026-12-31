@@ -24,7 +24,7 @@ func TestLocalClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	if res.StatusCode != http.StatusFound {
 		t.Fatal("followed redirect")
 	}

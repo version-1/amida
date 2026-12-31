@@ -25,6 +25,120 @@ paths:
                 required: [csrfToken]
                 properties:
                   csrfToken: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/projects:
+    get:
+      operationId: recentProjects
+      responses:
+        '200':
+          description: Instances, most recently opened first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Profile' } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createProject
+      security:
+        - LocalToken: []
+        - BrowserSession: []
+          CSRF: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Directory' }
+      responses:
+        '200':
+          description: Local instance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/projects/register:
+    post:
+      operationId: registerProject
+      security:
+        - LocalToken: []
+        - BrowserSession: []
+          CSRF: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Directory' }
+      responses:
+        '200':
+          description: Local instance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/projects/{instanceId}/reopen:
+    post:
+      operationId: reopenProject
+      security:
+        - LocalToken: []
+        - BrowserSession: []
+          CSRF: []
+      parameters:
+        - name: instanceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Local instance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/projects/{instanceId}/settings:
+    put:
+      operationId: updateSettings
+      security:
+        - LocalToken: []
+        - BrowserSession: []
+          CSRF: []
+      parameters:
+        - name: instanceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Settings' }
+      responses:
+        '200':
+          description: Local instance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/projects/{instanceId}/trust:
+    put:
+      operationId: updateTrust
+      security:
+        - LocalToken: []
+        - BrowserSession: []
+          CSRF: []
+      parameters:
+        - name: instanceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Trust' }
+      responses:
+        '200':
+          description: Local instance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
         default: { $ref: '#/components/responses/Error' }
   /api/v1/health:
     get:
@@ -186,3 +300,31 @@ components:
       properties:
         code: { type: string, minLength: 1 }
         message: { type: string, minLength: 1 }
+    Directory:
+      type: object
+      additionalProperties: false
+      required: [path]
+      properties:
+        path: { type: string, minLength: 1, description: Existing directory }
+    Trust:
+      type: object
+      additionalProperties: false
+      required: [trusted]
+      properties:
+        trusted: { type: boolean }
+    Settings:
+      type: object
+      additionalProperties: false
+      required: [model, effort]
+      properties:
+        model: { type: string, description: Empty to inherit }
+        effort: { type: string, enum: ['', none, minimal, low, medium, high, xhigh] }
+    Profile:
+      type: object
+      required: [projectId, instanceId, path, trusted, settings]
+      properties:
+        projectId: { type: string, format: uuid }
+        instanceId: { type: string, format: uuid }
+        path: { type: string }
+        trusted: { type: boolean }
+        settings: { $ref: '#/components/schemas/Settings' }

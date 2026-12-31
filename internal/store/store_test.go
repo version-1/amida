@@ -174,7 +174,7 @@ INSERT INTO missing_table VALUES (1);
 `)}
 	s, err := open(t.Context(), dir, files)
 	if err == nil {
-		s.Close()
+		_ = s.Close()
 		t.Fatal("broken migration succeeded")
 	}
 	if !strings.Contains(err.Error(), "missing_table") {

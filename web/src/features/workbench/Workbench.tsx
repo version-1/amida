@@ -18,11 +18,12 @@ function Editor({ tab, edit }: {
         onChange={e => edit(id, { selection: e.target.value })}>
         <option>Workflow</option><option>Inputs</option><option>Outputs</option>
       </select>
-      <button aria-label="Zoom out" disabled={zoom <= 50} onClick={() => edit(id, { zoom: zoom - 10 })}>−</button>
-      <button aria-label="Reset view" onClick={() => edit(id, { zoom: 100, x: 0, y: 0 })}>{zoom}%</button>
-      <button aria-label="Zoom in" disabled={zoom >= 200} onClick={() => edit(id, { zoom: zoom + 10 })}>+</button>
+      <button type="button" aria-label="Zoom out" disabled={zoom <= 50} onClick={() => edit(id, { zoom: zoom - 10 })}>−</button>
+      <button type="button" aria-label="Reset view" onClick={() => edit(id, { zoom: 100, x: 0, y: 0 })}>{zoom}%</button>
+      <button type="button" aria-label="Zoom in" disabled={zoom >= 200} onClick={() => edit(id, { zoom: zoom + 10 })}>+</button>
     </div>
-    <div className={s.canvas} aria-label="Viewport" role="region" tabIndex={0}
+    {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Arrow keys pan the focused viewport. */}
+    <section className={s.canvas} aria-label="Viewport" tabIndex={0}
       onPointerDown={e => {
         if (e.target === e.currentTarget) e.currentTarget.setPointerCapture(e.pointerId);
       }}
@@ -39,7 +40,7 @@ function Editor({ tab, edit }: {
         <textarea aria-label="Draft" placeholder="Add a workflow description…" value={tab.draft}
           onChange={e => edit(id, { draft: e.target.value })} />
       </label>
-    </div>
+    </section>
   </>;
 }
 
@@ -107,21 +108,21 @@ export function Workbench({ status, grid, settings }: {
   return <div className={s.shell}>
     <header>
       <Boxes /><strong>Amida</strong>
-      <button aria-label="General settings" title="General settings" onClick={() => openTool("Settings")}><Settings /><span className={s.sr}>General settings</span></button>
-      <button className={s.search} onClick={() => setModal("commands")}><Search /> Commands <kbd>Ctrl K</kbd></button>
-      <button aria-label="Toggle panel" aria-expanded={visible("Panel")} onClick={() => toggle("Panel")}><PanelBottom /></button>
-      <button aria-label="Toggle inspector" aria-expanded={visible("Inspector")} onClick={() => toggle("Inspector")}><PanelRight /></button>
+      <button type="button" aria-label="General settings" title="General settings" onClick={() => openTool("Settings")}><Settings /><span className={s.sr}>General settings</span></button>
+      <button type="button" className={s.search} onClick={() => setModal("commands")}><Search /> Commands <kbd>Ctrl K</kbd></button>
+      <button type="button" aria-label="Toggle panel" aria-expanded={visible("Panel")} onClick={() => toggle("Panel")}><PanelBottom /></button>
+      <button type="button" aria-label="Toggle inspector" aria-expanded={visible("Inspector")} onClick={() => toggle("Inspector")}><PanelRight /></button>
     </header>
     <div className={s.body}>
       <nav>
-        <button aria-label="Toggle sidebar" aria-expanded={visible("Sidebar")} onClick={() => toggle("Sidebar")}><PanelLeft /></button>
-        <button aria-label="New workflow" onClick={() => open(create())}><FilePlus2 /></button>
-        <button aria-label="Keyboard shortcuts" onClick={() => openTool("Shortcuts")}><Keyboard /></button>
+        <button type="button" aria-label="Toggle sidebar" aria-expanded={visible("Sidebar")} onClick={() => toggle("Sidebar")}><PanelLeft /></button>
+        <button type="button" aria-label="New workflow" onClick={() => open(create())}><FilePlus2 /></button>
+        <button type="button" aria-label="Keyboard shortcuts" onClick={() => openTool("Shortcuts")}><Keyboard /></button>
       </nav>
       {pane("Sidebar", <>
         <h2>Workflows</h2>
         <div className={s.documents}>
-          {tabs.map(tab => <button key={tab.id} onClick={() => open(tab.id)}>{tab.title}</button>)}
+          {tabs.map(tab => <button type="button" key={tab.id} onClick={() => open(tab.id)}>{tab.title}</button>)}
         </div>
         {!tabs.length && <p>No workflows</p>}
       </>)}
@@ -130,14 +131,14 @@ export function Workbench({ status, grid, settings }: {
           {items.map(item => {
             const tab = tabs.find(t => t.id === item.id);
             return <div key={item.id} className={s.row}>
-              <button role="tab" aria-selected={pathname === "/" + item.id}
+              <button type="button" role="tab" aria-selected={pathname === "/" + item.id}
                 ref={node => {
                   if (pathname === "/" + item.id) node?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
                 }}
                 onClick={() => open(item.id)}>
-                {item.title}{tab?.draft && <span aria-label="Unsaved">●</span>}
+                {item.title}{tab?.draft && <span role="img" aria-label="Unsaved">●</span>}
               </button>
-              <button aria-label={"Close " + item.title} onClick={() => tab?.draft ? setModal(tab) : close(item.id)}><X /></button>
+              <button type="button" aria-label={"Close " + item.title} onClick={() => tab?.draft ? setModal(tab) : close(item.id)}><X /></button>
             </div>;
           })}
         </div>
@@ -150,7 +151,7 @@ export function Workbench({ status, grid, settings }: {
         </main>
         {pane("Panel", <>
           <div className={s.row}>{["Logs", "Output", "Problems"].map(name =>
-            <button key={name} aria-pressed={name === channel} onClick={() => setChannel(name)}>{name}</button>)}</div>
+            <button type="button" key={name} aria-pressed={name === channel} onClick={() => setChannel(name)}>{name}</button>)}</div>
           <p>{channel === "Logs" ? "Connection · " + status : "No " + channel.toLowerCase()}</p>
         </>)}
       </div>

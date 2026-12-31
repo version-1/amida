@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/version-1/amida/internal/project"
 )
 
 func TestAccess(t *testing.T) {
@@ -21,7 +22,7 @@ func TestAccess(t *testing.T) {
 	router := chi.NewRouter()
 	owners := map[string]uuid.UUID{"mine": selected, "foreign": other}
 	owns := func(_ context.Context, scope uuid.UUID, id string) bool { return owners[id] == scope }
-	Register(router, access, owns)
+	Register(router, access, owns, project.Service{})
 	var saved []string
 	resource := access.Protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
