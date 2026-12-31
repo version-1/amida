@@ -300,7 +300,7 @@ export function Monitor({
   useEffect(() => {
     if (!source) return;
     select(source);
-    sourceRow.current?.focus();
+    if (sourceAvailable) sourceRow.current?.focus();
   }, [source, sourceAvailable]);
   const nodes = run?.nodes ?? {};
   const statuses = Object.entries(nodes);

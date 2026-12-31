@@ -199,7 +199,8 @@ export function Workbench({ status: daemon, grid, settings, project }: {
       </div>}
       </div>
       {pane("Sidebar", <>
-        {run && <ArtifactList key={workspace.instance + run.id + revision} run={run.id} open={openArtifact} />}
+        {(run || artifact) && <ArtifactList key={workspace.instance + ":" + revision}
+          run={run?.id} artifact={artifact?.id} open={openArtifact} />}
         <h2>Workflows</h2>
         <Explorer key={workspace.instance} {...{ workspace, store, open }} />
         {(workspace.instance || workspace.projects.isError) &&

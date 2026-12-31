@@ -27,8 +27,20 @@ function useResource<T>(
   return result?.key === key ? result : { data: undefined, error: undefined };
 }
 
-export function ArtifactList({ run, open }: { run: string; open: Open }) {
-  const { data, error } = useResource(run, list);
+const loadList = (_: string, signal: AbortSignal) => list(signal);
+
+export function ArtifactList({
+  run,
+  artifact,
+  open,
+}: {
+  run?: string;
+  artifact?: string;
+  open: Open;
+}) {
+  const { data: items, error } = useResource("artifacts", loadList);
+  const owner = items?.find((item) => item.id === artifact)?.runId ?? run;
+  const data = items?.filter((item) => item.runId === owner);
   return (
     <section className={s.list} aria-label="Run artifacts">
       <h2>Artifacts</h2>

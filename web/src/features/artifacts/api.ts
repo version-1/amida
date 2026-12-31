@@ -24,12 +24,10 @@ function check(status: number) {
     throw new ArtifactError("Artifact not found.");
   if (status !== 200) throw new ArtifactError("Artifact unavailable.");
 }
-export async function list(run: string, signal: AbortSignal) {
+export async function list(signal: AbortSignal) {
   const result = await listArtifacts(options(signal));
   check(result.status);
-  return listArtifacts200Response
-    .parse(result.data)
-    .filter((a) => a.runId === run);
+  return listArtifacts200Response.parse(result.data);
 }
 export async function metadata(id: string, signal: AbortSignal) {
   getArtifactParams.parse({ id });

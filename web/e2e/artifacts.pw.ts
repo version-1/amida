@@ -12,7 +12,7 @@ const items = [2, 3, 4, 5, 6].map((n) => ({
   size: Buffer.byteLength(report),
   runId: n === 6 ? uuid(7) : runId,
   nodeRunId: "run/1",
-  inputIds: n === 2 ? [uuid(3)] : [],
+  inputIds: n === 2 ? [uuid(3), uuid(6)] : [],
 }));
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(
@@ -80,6 +80,18 @@ test("run-scoped report, distinct IDs, position and provenance", async ({
     page.getByLabel("Run monitor").locator("[aria-current=true]"),
   ).toBeFocused();
   await expect(page.getByText("Selected node · run/1")).toBeVisible();
+});
+test("the sidebar follows input artifacts across runs and tab switches", async ({
+  page,
+}) => {
+  const list = page.getByLabel("Run artifacts");
+  await list.getByText(uuid(2)).click();
+  await page.getByLabel("Artifact metadata").getByText(uuid(6)).click();
+  await expect(list.getByRole("button")).toHaveCount(1);
+  await expect(list).toContainText(uuid(6));
+  await page.getByRole("tab", { name: "Artifact · report.md" }).click();
+  await expect(list.getByRole("button")).toHaveCount(4);
+  await expect(list).not.toContainText(uuid(6));
 });
 test("unsupported HTML is downloaded as inert bytes only on request", async ({
   page,
