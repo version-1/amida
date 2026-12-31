@@ -4,10 +4,15 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/version-1/amida/internal/workflow"
 )
 
 // Graph is fixed for a run. Joins are keyed by target Node ID.
 type Graph struct {
+	Start            string
+	Input, Output    *workflow.Schema
+	Publish          workflow.Bindings
 	Nodes            map[string]Node
 	Joins            map[string]Join
 	MaxNodeRuns      int
@@ -27,6 +32,7 @@ const (
 
 // Path is immutable. Only frames with multiple matches change the workspace.
 type Work struct {
+	Child *ChildRun `json:",omitempty"`
 	Run   Run
 	Path  []Branch
 	Phase WorkStatus

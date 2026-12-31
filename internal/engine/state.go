@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/version-1/amida/internal/workflow"
@@ -26,6 +27,11 @@ const (
 
 // Node is the fixed definition for the current run, with only outgoing edges.
 type Node struct {
+	Action                              json.RawMessage
+	Input                               workflow.Bindings
+	InputSchema                         *workflow.Schema
+	Child                               *Graph
+	Isolated                            bool
 	Timeout, ActionTimeout, WaitTimeout time.Duration
 	Output                              *workflow.Schema
 	Retry                               RetryPolicy

@@ -1,0 +1,146 @@
+package engine
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/version-1/amida/internal/action"
+	"github.com/version-1/amida/internal/workflow"
+)
+
+// CompileSnapshot rebuilds the execution plan from the stored, validated snapshot.
+func CompileSnapshot(snapshot workflow.Snapshot) (Graph, error) {
+	var doc struct {
+		Root    json.RawMessage
+		Timeout milliseconds `json:"timeout_ms"`
+		Include bool         `json:"include_human_wait"`
+	}
+	if err := json.Unmarshal(snapshot.Workflow, &doc); err != nil {
+		return Graph{}, err
+	}
+	c := compiler{snapshot: snapshot, shared: make(map[[2]string]*Graph)}
+	g, err := c.graph(doc.Root, 0)
+	g.WorkflowTimeout = time.Duration(doc.Timeout)
+	g.IncludeHumanWait = doc.Include
+	return g, err
+}
+
+type nodeDefinition struct {
+	ID          string
+	Input       workflow.Bindings
+	InputSchema any `json:"input_schema"`
+	Output      any
+	Action      json.RawMessage
+	Timeout     milliseconds `json:"timeout_ms"`
+	Retry       RetryPolicy
+	Required    *bool
+	OnFailure   FailurePolicy `json:"on_failure"`
+	Join        *Join
+}
+
+type milliseconds time.Duration
+
+func (m *milliseconds) UnmarshalJSON(data []byte) error {
+	var n int64
+	if json.Unmarshal(data, &n) != nil || n < 1 || n > (1<<63-1)/int64(time.Millisecond) {
+		return workflow.ErrInvalid
+	}
+	*m = milliseconds(time.Duration(n) * time.Millisecond)
+	return nil
+}
+
+type compiler struct {
+	snapshot workflow.Snapshot
+	shared   map[[2]string]*Graph
+}
+
+func (c *compiler) graph(data json.RawMessage, depth int) (Graph, error) {
+	var d struct {
+		Start         string
+		Input, Output any
+		Publish       workflow.Bindings
+		Nodes         []nodeDefinition
+		Edges         []struct {
+			From string
+			Edge
+		}
+		Timeout milliseconds `json:"timeout_ms"`
+		Limit   int          `json:"max_node_runs"`
+	}
+	if depth > 128 || json.Unmarshal(data, &d) != nil || d.Start == "" {
+		return Graph{}, workflow.ErrInvalid
+	}
+	g := Graph{Start: d.Start, Publish: d.Publish, Nodes: map[string]Node{}, Joins: map[string]Join{}, MaxNodeRuns: d.Limit, Timeout: time.Duration(d.Timeout)}
+	var err error
+	if g.Input, err = workflow.CompileSchema(d.Input); err != nil {
+		return Graph{}, err
+	}
+	if g.Output, err = workflow.CompileSchema(d.Output); err != nil {
+		return Graph{}, err
+	}
+	for _, def := range d.Nodes {
+		var a struct {
+			action.GraphCall
+			Timeout milliseconds `json:"timeout_ms"`
+			Wait    milliseconds `json:"wait_timeout_ms"`
+		}
+		if err = json.Unmarshal(def.Action, &a); err != nil {
+			return Graph{}, err
+		}
+		n := Node{Action: def.Action, Input: def.Input, Timeout: time.Duration(def.Timeout), ActionTimeout: time.Duration(a.Timeout), WaitTimeout: time.Duration(a.Wait), Retry: def.Retry, Required: def.Required, OnFailure: def.OnFailure}
+		if def.InputSchema != nil {
+			if n.InputSchema, err = workflow.CompileSchema(def.InputSchema); err != nil {
+				return Graph{}, err
+			}
+		}
+		if def.Output != nil {
+			if n.Output, err = workflow.CompileSchema(def.Output); err != nil {
+				return Graph{}, err
+			}
+		}
+		if a.Type == "graph" {
+			n.Child, err = c.child(a.GraphCall, depth)
+			if err != nil {
+				return Graph{}, err
+			}
+			n.Isolated = a.Workspace == "isolated"
+		}
+		if def.Join != nil {
+			g.Joins[def.ID] = *def.Join
+		}
+		g.Nodes[def.ID] = n
+	}
+	for _, edge := range d.Edges {
+		n := g.Nodes[edge.From]
+		n.Edges = append(n.Edges, edge.Edge)
+		g.Nodes[edge.From] = n
+	}
+	return g, nil
+}
+
+func (c *compiler) child(call action.GraphCall, depth int) (*Graph, error) {
+	raw, err := call.Resolve(c.snapshot)
+	if err != nil {
+		return nil, err
+	}
+	var key [2]string
+	if call.Shared != nil {
+		key = [2]string{call.Shared.Path, call.Shared.Version}
+		if g, ok := c.shared[key]; ok {
+			if g == nil {
+				return nil, workflow.ErrInvalid
+			}
+			return g, nil
+		}
+		// Mark the reference active until its descendants have compiled.
+		c.shared[key] = nil
+	}
+	g, err := c.graph(raw, depth+1)
+	if err != nil {
+		return nil, err
+	}
+	if call.Shared != nil {
+		c.shared[key] = &g
+	}
+	return &g, nil
+}
