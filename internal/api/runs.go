@@ -235,7 +235,12 @@ func (s server) CancelRun(w http.ResponseWriter, r *http.Request, id RunId) {
 		fileError(w, err)
 		return
 	}
-	writeJSON(w, 202, item)
+	switch item.Status {
+	case "succeeded", "failed", "cancelled":
+		writeJSON(w, 202, item)
+	default:
+		writeJSON(w, 409, ApiError{Code: "run_not_owned", Message: "No active scheduler for this run"})
+	}
 }
 
 func (s server) GetRunHistory(w http.ResponseWriter, r *http.Request, id RunId) {

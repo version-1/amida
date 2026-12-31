@@ -159,7 +159,7 @@ func (p *runPlan) Scheduler(service project.Service, key store.RunKey, root work
 			mu.RLock()
 			w := spaces[d.Workspace]
 			mu.RUnlock()
-			refs, err := action.RegisterExports(ctx, artifact.New(service.Store), key, n.ID, w, p.exports[n.NodeID], res.Output)
+			refs, err := a.RegisterExports(ctx, artifact.New(service.Store), key, n.ID, w, p.exports[n.NodeID], res.Output)
 			if err != nil {
 				result.Error = engine.Execution
 			} else {

@@ -124,6 +124,16 @@ func terminate(db *store.Store, key store.RunKey, status string) error {
 		if u.Attempt == nil {
 			u.State.Status = status
 			u.State.Waits = nil
+			var graph engine.GraphRun
+			if err = json.Unmarshal(u.State.Data, &graph); err != nil {
+				return err
+			}
+			graph.Pending = nil
+			graph.State.CancelRequested = status == "cancelled"
+			u.State.Data, err = json.Marshal(graph)
+			if err != nil {
+				return err
+			}
 			for id, n := range u.State.Nodes {
 				if n.Status == "ready" || n.Status == "waiting" {
 					n.Status = status

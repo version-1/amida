@@ -75,6 +75,7 @@ root:
       topic: {type: string}
   output: {type: object}
   publish:
+    copy: ${nodes.send.artifacts.copy}
     answer: ${nodes.send.output.reply}
     report: ${nodes.write.artifacts.report}
     files: ${nodes.write.artifacts.files}
@@ -93,6 +94,9 @@ root:
     - id: send
       input:
         paths: ${nodes.write.output.files}
+        source: ${nodes.write.artifacts.report}
+      artifacts:
+        - {name: copy, path: report.txt}
       action: {type: http, method: POST, url: "%s"}
   edges:
     - {from: write, to: send}
@@ -151,7 +155,7 @@ root:
 		url := "runs/" + run.RunId
 		select {
 		case b := <-arrived:
-			if b != `{"paths":["report.txt"]}` {
+			if !strings.HasPrefix(b, `{"paths":["report.txt"],"source":{"artifact_id":"`) {
 				t.Fatal(b)
 			}
 		case <-time.After(4 * time.Second):
@@ -189,6 +193,12 @@ root:
 	if _, err = uuid.Parse(id); err != nil || len((*run.Output)["files"].([]any)) != 1 {
 		t.Fatal(run.Output)
 	}
+	copyID := (*run.Output)["copy"].(map[string]any)["artifact_id"].(string)
+	var meta api.Artifact
+	request(h, "GET", "artifacts/"+copyID, "", 200, &meta)
+	if len(meta.InputIds) != 1 || meta.InputIds[0].String() != id {
+		t.Fatal(meta)
+	}
 	content := "artifacts/" + id + "/content"
 	if got := request(h, "GET", content, "", 200, nil); got != `{"text":"hello"}` {
 		t.Fatal(got)
@@ -202,6 +212,7 @@ root:
 	url = launch()
 	request(h, "POST", url+"/cancel", "", 202, nil)
 	wait(url, "cancelled")
+	request(h, "POST", url+"/cancel", "", 202, nil)
 	select {
 	case <-stopped:
 	case <-time.After(3 * time.Second):
@@ -217,4 +228,10 @@ root:
 	if len(runs) != 3 {
 		t.Fatal(runs)
 	}
+
+	key := store.RunKey{RunID: uuid.New(), InstanceID: p.ID}
+	if err := db.CreateRun(ctx, key, json.RawMessage(`{}`), store.RunState{Status: "running"}, store.Event{Kind: "started"}); err != nil {
+		t.Fatal(err)
+	}
+	request(h, "POST", "runs/"+key.RunID.String()+"/cancel", "", 409, nil)
 }
