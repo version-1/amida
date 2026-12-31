@@ -1,5 +1,5 @@
 import { fields } from "../editors/fields";
-import { analyze } from "../editors/validate";
+import { analyze, hasFragment } from "../editors/validate";
 import * as client from "../../generated/client";
 import { z } from "zod";
 import { serialize, type Draft } from "./definition";
@@ -46,18 +46,25 @@ export async function read(instance: string, path: string, signal?: AbortSignal)
   return snapshot.parse(await request("getProjectFile", instance, { path }, { signal }));
 }
 
-async function checkReferences(instance: string, draft: Draft) {
-  const seen = new Set([draft.path]);
+async function checkReferences(instance: string, draft: Draft, content: string) {
+  const seen = new Map([[draft.path, content]]);
   async function visit(current: Draft) {
     const { problems, links } = analyze(fields(current), current.path);
     if (problems.length) throw Error(current.path + " · " + problems[0].message);
     for (const link of links) {
-      if (seen.has(link.path)) continue;
-      seen.add(link.path);
-      const base = await read(instance, link.path).catch(() => {
-        throw Error("Cannot read reference: " + link.path);
-      });
-      await visit({ path: link.path, base, edits: {} });
+      let text = seen.get(link.path);
+      if (text === undefined) {
+        const base = await read(instance, link.path).catch(() => {
+          throw Error("Cannot read reference: " + link.path);
+        });
+        text = base.content;
+        seen.set(link.path, text);
+        await visit({ path: link.path, base, edits: {} });
+      }
+      for (const fragment of link.fragments) {
+        if (fragment && !hasFragment(JSON.parse(text), fragment))
+          throw Error("Missing reference: " + link.path + "#" + fragment);
+      }
     }
   }
   await visit(draft);
@@ -67,7 +74,7 @@ export async function save(instance: string, draft: Draft) {
   const { path, base: { version } } = draft;
   const content = serialize(draft);
   if (!version && !/^workflows\/[\w-]+\.ya?ml$/.test(path)) throw Error("Choose a workflow filename.");
-  await checkReferences(instance, draft);
+  await checkReferences(instance, draft, content);
   const data = version
     ? await request("updateProjectFile", instance, { content, version }, { path })
     : await request("createProjectFile", instance, { content }, { path });

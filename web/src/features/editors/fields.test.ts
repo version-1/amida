@@ -95,3 +95,14 @@ it("preserves exact external text and base version on conflict", async () => {
   expect(api.updateProjectFile.mock.calls[0][1]).toEqual({ content: "# After\n", version });
   expect(serialize(draft)).toBe("# After\n");
 });
+
+it("checks each pointer into the same external document before saving", async () => {
+  const draft = edit(graph, "Graph output", JSON.stringify({ allOf: [
+    { $ref: "./schemas/out.json#/$defs/a~1b" }, { $ref: "./schemas/out.json#/$defs/missing" },
+  ] }));
+  const content = JSON.stringify({ $defs: { "a/b": false } });
+  api.getProjectFile.mockResolvedValue({ status: 200, data: { version, content } });
+  await expect(save("demo", draft)).rejects.toThrow("out.json#/$defs/missing");
+  expect(api.getProjectFile).toHaveBeenCalledTimes(1);
+  expect(api.updateProjectFile).not.toHaveBeenCalled();
+});

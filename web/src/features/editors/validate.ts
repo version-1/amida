@@ -35,17 +35,43 @@ function references(schema: unknown): string[] {
   return refs;
 }
 
+export function hasFragment(schema: unknown, fragment: string) {
+  if (!fragment) return true;
+  let pointer: string;
+  try { pointer = decodeURIComponent(fragment); } catch { return false; }
+  if (!pointer.startsWith("/")) {
+    function anchored(value: unknown): boolean {
+      if (!value || typeof value !== "object") return false;
+      return ("$anchor" in value && value.$anchor === pointer) ||
+        ("$dynamicAnchor" in value && value.$dynamicAnchor === pointer) ||
+        Object.values(value).some(anchored);
+    }
+    return anchored(schema);
+  }
+  let target = schema;
+  for (const segment of pointer.slice(1).split("/")) {
+    const key = segment.replaceAll("~1", "/").replaceAll("~0", "~");
+    if (!target || typeof target !== "object" || !Object.hasOwn(target, key)) return false;
+    target = (target as Record<string, unknown>)[key];
+  }
+  return typeof target === "boolean" || (!!target && typeof target === "object" && !Array.isArray(target));
+}
+
 export function analyze(items: Field[], path: string, entries?: Entry[]) {
   const problems: Problem[] = [];
-  const links: { field: Field; path: string }[] = [];
+  const links: { field: Field; path: string; fragments: string[] }[] = [];
   for (const [index, field] of items.entries()) {
     const { value, kind } = field;
     function issue(message: string, offset = 0) { problems.push({ field, message, offset }); }
-    function link(ref: string, type: "markdown" | "schema") {
+    function link(ref: string, type: "markdown" | "schema", fragment = "") {
       const target = resolve(path, ref);
       if (!target || asset(target) !== type || (entries && !entries.some(e => e.path === target && e.kind === type))) {
         issue("Missing reference: " + ref, Math.max(0, value.indexOf(ref)));
-      } else if (!links.some(link => link.field === field && link.path === target)) links.push({ field, path: target });
+      } else {
+        const existing = links.find(link => link.field === field && link.path === target);
+        if (existing) existing.fragments.push(fragment);
+        else links.push({ field, path: target, fragments: [fragment] });
+      }
     }
     if (kind === "markdown") {
       const external = field.location.length && items[index + 1]?.value;
@@ -63,10 +89,9 @@ export function analyze(items: Field[], path: string, entries?: Entry[]) {
         if (!publish(data)) issue("Invalid published binding: " + ajv.errorsText(publish.errors));
       } else if (!ajv.validateSchema(data)) issue("Invalid schema: " + ajv.errorsText());
       else for (const ref of new Set(references(data))) {
-        const [file, pointer] = ref.split("#");
-        if (file) link(file, "schema");
-        else if (pointer?.startsWith("/") && pointer.slice(1).split("/").reduce((obj, key) =>
-          obj?.[key.replaceAll("~1", "/").replaceAll("~0", "~")], data) === undefined)
+        const [file, pointer = ""] = ref.split("#");
+        if (file) link(file, "schema", pointer);
+        else if (!hasFragment(data, pointer))
           issue("Missing reference: " + ref, Math.max(0, value.indexOf(ref)));
       }
     } catch (error) {

@@ -48,11 +48,17 @@ export function useWorkspace(selectedInstance?: string) {
       const target = editor(id);
       const { tabs, files, remove } = store.getState();
       const active = sessionStorage.getItem("amida:active:");
+      const migrated = new Map<string, string>();
       for (const tab of tabs) {
         if (tab.target) continue;
         const draft = files[tab.file];
-        const next = target.getState().create();
-        target.getState().update(next, draft);
+        let file = migrated.get(tab.file);
+        if (!file) {
+          file = target.getState().create();
+          target.getState().update(file, draft);
+          migrated.set(tab.file, file);
+        }
+        const next = target.getState().openTab(file, tab.title, tab.location);
         const { zoom, selection, x, y } = tab;
         target.getState().edit(next, { zoom, selection, x, y });
         if (tab.id === active) sessionStorage.setItem("amida:active:" + id, next);

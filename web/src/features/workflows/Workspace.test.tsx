@@ -58,3 +58,15 @@ it("does not persist an invalid child as the active tab", async () => {
   expect(createEditor("a").getState().tabs).toHaveLength(1);
   expect(sessionStorage.getItem("amida:active:a")).toBe("1");
 });
+
+it("moves the active field and its workflow into one project draft", async () => {
+  render(<MemoryRouter><Workbench grid settings={null} status="Online" /></MemoryRouter>);
+  fireEvent.click(screen.getByLabelText("New workflow"));
+  fireEvent.click(await screen.findByText("Graph input"));
+  fireEvent.change(screen.getByLabelText("Graph input"), { target: { value: "false" } });
+  fireEvent.change(await screen.findByLabelText("Project"), { target: { value: "a" } });
+  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Graph input").value).toBe("false"));
+  const state = createEditor("a").getState();
+  expect(Object.keys(state.files)).toHaveLength(1);
+  expect(state.tabs.map(tab => tab.location)).toEqual([[], ["root", "input"]]);
+});
