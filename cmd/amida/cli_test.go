@@ -1,0 +1,159 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/version-1/amida/internal/api"
+)
+
+func TestBinaryCLI(t *testing.T) {
+	binary := os.Getenv("AMIDA_BINARY")
+	if binary == "" {
+		t.Skip("make test-go supplies AMIDA_BINARY")
+	}
+	home, dir := t.TempDir(), t.TempDir()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	command := func(args ...string) *exec.Cmd {
+		c := exec.CommandContext(ctx, binary, args...)
+		c.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin"}
+		return c
+	}
+	var port string
+	serve := func(args ...string) func() {
+		c := command(append(args, "--port", "0")...)
+		c.Stderr = os.Stderr
+		out, err := c.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		line, err := bufio.NewReader(out).ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := url.Parse(strings.TrimSpace(line))
+		if err != nil {
+			t.Fatal(err)
+		}
+		port = u.Port()
+		return func() {
+			if err := c.Process.Signal(os.Interrupt); err != nil {
+				t.Error(err)
+			}
+			if err := c.Wait(); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	var scope []string
+	call := func(wantErr string, dst any, args ...string) string {
+		t.Helper()
+		args = append(append(args, "--port", port), scope...)
+		c := command(args...)
+		var stderr strings.Builder
+		c.Stderr = &stderr
+		b, err := c.Output()
+		if (err != nil) != (wantErr != "") || !strings.Contains(stderr.String(), wantErr) || strings.Contains(stderr.String(), "hidden-value") {
+			t.Fatalf("%v: %v %s %s", args, err, b, stderr.String())
+		}
+		if dst != nil && json.Unmarshal(b, dst) != nil {
+			t.Fatalf("%v: %s", args, b)
+		}
+		return string(b)
+	}
+	write := func(path, body string) {
+		path = filepath.Join(dir, ".amida", path)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pid, err := uuid.NewV7()
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("project.yaml", "id: "+pid.String()+"\n")
+	var profile api.Profile
+	func() {
+		defer serve("--manage-projects")()
+		call("", &profile, "project", "register", dir)
+		if profile.Trusted || profile.ProjectId != pid {
+			t.Fatal(profile)
+		}
+		call("", nil, "project", "list")
+	}()
+	defer serve("--instance", profile.Path)()
+	scope = []string{"--instance", uuid.NewString()}
+	call("403", nil, "workflow", "list")
+	scope[1] = profile.InstanceId.String()
+	call("", &profile, "project", "show")
+	call("", &profile, "project", "trust")
+	if !profile.Trusted {
+		t.Fatal(profile)
+	}
+	launch := func(script string) string {
+		write("workflows/example/run.yaml", `name: report
+root:
+  input: {type: object}
+  output: {type: object}
+  publish: {}
+  start: write
+  nodes:
+    - id: write
+      action:
+        type: command
+        command: /bin/sh
+        args: ["-c", "`+script+`"]
+      artifacts:
+        - {name: report, path: report.txt}
+`)
+		var list []api.Workflow
+		call("", &list, "workflow", "list")
+		if len(list) != 1 {
+			t.Fatal(list)
+		}
+		var run api.Run
+		call("", &run, "run", "start", list[0].WorkflowId, strconv.Itoa(list[0].Version))
+		return run.RunId
+	}
+	id := launch("sleep 1; printf hello > report.txt; echo '{}'")
+	call("", nil, "run", "status", id)
+	if !strings.Contains(call("", nil, "run", "follow", id), "succeeded") {
+		t.Fatal("missing terminal snapshot")
+	}
+	var files []api.Artifact
+	call("", &files, "artifact", "list")
+	if len(files) != 1 || files[0].RunId.String() != id || call("", nil, "artifact", "get", files[0].Id.String()) != "hello" {
+		t.Fatal(files)
+	}
+	id = launch("echo hidden-value >&2; exit 1")
+	call("run failed", nil, "run", "follow", id)
+	call("run failed", nil, "run", "status", id)
+	id = launch("sleep 10")
+	call("", nil, "run", "cancel", id)
+	call("run cancelled", nil, "run", "status", id)
+	tokens, _ := filepath.Glob(filepath.Join(home, ".amida", "run", port+"-*.token"))
+	if len(tokens) != 1 {
+		t.Fatal("missing token")
+	}
+	if err := os.WriteFile(tokens[0], []byte("hidden-value"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	call("401", nil, "workflow", "list")
+}
