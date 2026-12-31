@@ -8,6 +8,9 @@ import { Commands, Modal, type Command } from "./Commands";
 import { usePanels } from "./Panels";
 import { createEditor, type DocumentTab } from "./store";
 import s from "./Workbench.module.css";
+import { Projects } from "../project/Projects";
+import type { Profile } from "../project/api";
+import { FolderOpen, SlidersHorizontal } from "lucide-react";
 
 function Editor({ tab, edit }: {
   tab: DocumentTab; edit: (id: string, patch: Partial<Omit<DocumentTab, "id" | "title">>) => void;
@@ -48,8 +51,9 @@ function Editor({ tab, edit }: {
   </>;
 }
 
-export function Workbench({ status, grid, settings }: {
+export function Workbench({ status: daemon, grid, settings, project }: {
   status: string; grid: boolean; settings: ReactNode;
+  project?: { profile?: Profile; select: (p: Profile) => void; connection: string; panel: ReactNode };
 }) {
   const [store] = useState(createEditor);
   const { tabs, create, visit, edit, remove } = useStore(store);
@@ -59,6 +63,9 @@ export function Workbench({ status, grid, settings }: {
   const [special, setSpecial] = useState<string[]>([]);
   const [modal, setModal] = useState<"commands" | "Global search" | "Notifications" | DocumentTab>();
   const { pane, toggle, visible, dismiss } = usePanels();
+  useEffect(() => {
+    if (pathname === "/Local") setSpecial(items => items.includes("Local") ? items : [...items, "Local"]);
+  }, [pathname]);
   const open = (id: string) => {
     dismiss();
     navigate("/" + id);
@@ -81,7 +88,7 @@ export function Workbench({ status, grid, settings }: {
   }
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (modal || e.isComposing || !(e.metaKey || e.ctrlKey)) return;
+      if (modal || document.querySelector("dialog[open]") || e.isComposing || !(e.metaKey || e.ctrlKey)) return;
       const key = "Ctrl+" + (e.altKey ? "Alt+" : "") + (e.shiftKey ? "Shift+" : "") + e.key.toUpperCase();
       const command = commands.find(c => c.key === key);
       if (!command && key !== "Ctrl+Shift+P" && key !== "Ctrl+K") return;
@@ -109,6 +116,7 @@ export function Workbench({ status, grid, settings }: {
     setModal(undefined);
   }
   const [channel, setChannel] = useState("Logs");
+  const status = [daemon, project?.connection, project?.profile?.path].filter(Boolean).join(" · ");
   return <div className={s.shell}>
     <header>
       <Boxes /><strong>Amida</strong>
@@ -120,11 +128,17 @@ export function Workbench({ status, grid, settings }: {
       <button type="button" aria-label="Toggle inspector" aria-expanded={visible("Inspector")} onClick={() => toggle("Inspector")}><PanelRight /></button>
     </header>
     <div className={s.body}>
+      <div className={s.rail}>
       <nav>
         <button type="button" aria-label="Toggle sidebar" aria-expanded={visible("Sidebar")} onClick={() => toggle("Sidebar")}><PanelLeft /></button>
         <button type="button" aria-label="New workflow" onClick={() => open(create())}><FilePlus2 /></button>
         <button type="button" aria-label="Keyboard shortcuts" onClick={() => openTool("Shortcuts")}><Keyboard /></button>
       </nav>
+      {project && <div className={s.projectTools}>
+        <button type="button" aria-label="Projects" title={project.profile?.path ?? "Projects"} onClick={() => open("")}><FolderOpen /></button>
+        <button type="button" aria-label="Local settings" title="Local settings" onClick={() => openTool("Local")}><SlidersHorizontal /></button>
+      </div>}
+      </div>
       {pane("Sidebar", <>
         <h2>Workflows</h2>
         <div className={s.documents}>
@@ -152,6 +166,14 @@ export function Workbench({ status, grid, settings }: {
           {active ? <Editor key={active.id} tab={active} edit={edit} /> :
             pathname === "/Settings" ? settings :
             pathname === "/Shortcuts" ? <div><h1>Keyboard shortcuts</h1><Commands commands={commands} execute={execute} /></div> :
+            pathname === "/Local" ? project?.panel :
+            project ? <Projects current={project.profile} settings={() => openTool("Local")}
+              create={() => open(create())} select={next => {
+                if (next.instanceId !== project.profile?.instanceId && store.getState().tabs.some(t => t.draft)
+                  && !window.confirm("Discard unsaved drafts and switch projects?")) return;
+                project.select(next);
+                if (next.instanceId === project.profile?.instanceId) openTool("Local");
+              }} /> :
             <div className={s.welcome}><Boxes /><h1>Welcome to Amida</h1><p>No projects yet</p>
               <Button primary onClick={() => open(create())}>Create workflow</Button></div>}
         </main>
