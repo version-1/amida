@@ -197,6 +197,69 @@ paths:
             text/event-stream:
               schema: { $ref: '#/components/schemas/RunEvent' }
         default: { $ref: '#/components/responses/Error' }
+  /api/v1/projects/{instanceId}/files:
+    get:
+      operationId: listProjectFiles
+      parameters:
+        - { name: instanceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Available project files
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/FileEntry' } }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/projects/{instanceId}/file:
+    get:
+      operationId: getProjectFile
+      parameters:
+        - { name: instanceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: path, in: query, required: true, description: Path relative to .amida under workflows/ or graphs/, schema: { type: string } }
+      responses:
+        '200':
+          description: File contents and current version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectFile' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createProjectFile
+      parameters:
+        - { name: instanceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: path, in: query, required: true, description: Path relative to .amida under workflows/ or graphs/, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewFile' }
+      responses:
+        '200':
+          description: File contents and current version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectFile' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      operationId: updateProjectFile
+      parameters:
+        - { name: instanceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: path, in: query, required: true, description: Path relative to .amida under workflows/ or graphs/, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FileEdit' }
+      responses:
+        '200':
+          description: File contents and current version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectFile' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
     RunId:
@@ -216,6 +279,32 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
   schemas:
+    FileEntry:
+      type: object
+      required: [path, kind]
+      properties:
+        path: { type: string }
+        kind: { type: string, enum: [workflow, graph, markdown, schema] }
+    ProjectFile:
+      type: object
+      additionalProperties: false
+      required: [content, version]
+      properties:
+        content: { type: string }
+        version: { type: string, description: SHA-256 of the original bytes, pattern: '^[0-9a-f]{64}$' }
+    NewFile:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        content: { type: string }
+    FileEdit:
+      type: object
+      additionalProperties: false
+      required: [content, version]
+      properties:
+        content: { type: string }
+        version: { type: string, description: SHA-256 of the original bytes, pattern: '^[0-9a-f]{64}$' }
     NavigationTarget:
       type: object
       required: [kind, id, name]
