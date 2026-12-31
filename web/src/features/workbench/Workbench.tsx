@@ -1,12 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useStore } from "zustand";
-import { Boxes, FilePlus2, Keyboard, PanelBottom, PanelLeft, PanelRight, Search, Settings, X } from "lucide-react";
+import { Boxes, FilePlus2, FolderOpen, Keyboard, PanelBottom, PanelLeft, PanelRight, Search, Settings, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "../../components/Controls";
 import { Commands, Modal, type Command } from "./Commands";
 import { usePanels } from "./Panels";
 import { createEditor, type DocumentTab } from "./store";
 import s from "./Workbench.module.css";
+import { Projects } from "../project/Projects";
+import type { Profile } from "../project/api";
 
 function Editor({ tab, edit }: {
   tab: DocumentTab; edit: (id: string, patch: Partial<Omit<DocumentTab, "id" | "title">>) => void;
@@ -43,15 +45,16 @@ function Editor({ tab, edit }: {
   </>;
 }
 
-export function Workbench({ status, grid, settings }: {
+export function Workbench({ status, grid, settings, project }: {
   status: string; grid: boolean; settings: ReactNode;
+  project?: { profile?: Profile; select: (p: Profile) => void; connection: string; panel: ReactNode };
 }) {
   const [store] = useState(createEditor);
   const { tabs, create, edit, remove } = useStore(store);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const active = tabs.find(tab => pathname === "/" + tab.id);
-  const [special, setSpecial] = useState<string[]>([]);
+  const [special, setSpecial] = useState<string[]>(project?.profile ? ["Local"] : []);
   const [modal, setModal] = useState<"commands" | DocumentTab>();
   const { pane, toggle, visible, dismiss } = usePanels();
   const open = (id: string) => {
@@ -76,7 +79,7 @@ export function Workbench({ status, grid, settings }: {
   }
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (modal || e.isComposing || !(e.metaKey || e.ctrlKey)) return;
+      if (modal || document.querySelector("dialog[open]") || e.isComposing || !(e.metaKey || e.ctrlKey)) return;
       const key = "Ctrl+" + (e.altKey ? "Alt+" : "") + (e.shiftKey ? "Shift+" : "") + e.key.toUpperCase();
       const command = commands.find(c => c.key === key);
       if (!command && key !== "Ctrl+Shift+P" && key !== "Ctrl+K") return;
@@ -114,6 +117,10 @@ export function Workbench({ status, grid, settings }: {
     </header>
     <div className={s.body}>
       <nav>
+        {project && <>
+          <button aria-label="Projects" title={project.profile?.path ?? "Projects"} onClick={() => open("")}><FolderOpen /></button>
+          <button aria-label="Local settings" title="Local settings" onClick={() => openTool("Local")}><SlidersHorizontal /></button>
+        </>}
         <button aria-label="Toggle sidebar" aria-expanded={visible("Sidebar")} onClick={() => toggle("Sidebar")}><PanelLeft /></button>
         <button aria-label="New workflow" onClick={() => open(create())}><FilePlus2 /></button>
         <button aria-label="Keyboard shortcuts" onClick={() => openTool("Shortcuts")}><Keyboard /></button>
@@ -145,6 +152,14 @@ export function Workbench({ status, grid, settings }: {
           {active ? <Editor key={active.id} tab={active} edit={edit} /> :
             pathname === "/Settings" ? settings :
             pathname === "/Shortcuts" ? <div><h1>Keyboard shortcuts</h1><Commands commands={commands} execute={execute} /></div> :
+            pathname === "/Local" ? project?.panel :
+            project ? <Projects current={project.profile} settings={() => openTool("Local")}
+              create={() => open(create())} select={next => {
+                if (next.instanceId !== project.profile?.instanceId && store.getState().tabs.some(t => t.draft)
+                  && !window.confirm("Discard unsaved drafts and switch projects?")) return;
+                project.select(next);
+                openTool("Local");
+              }} /> :
             <div className={s.welcome}><Boxes /><h1>Welcome to Amida</h1><p>No projects yet</p>
               <Button primary onClick={() => open(create())}>Create workflow</Button></div>}
         </main>
@@ -157,7 +172,10 @@ export function Workbench({ status, grid, settings }: {
       {pane("Inspector", <><h2>Inspector</h2><p>{active?.selection ?? "Nothing selected"}</p>
         {active && <p>{active.title} · {active.draft.length} characters</p>}</>)}
     </div>
-    <footer><span>{status}</span>{active && <span>{active.x}, {active.y} · {active.zoom}%</span>}</footer>
+    <footer><span>{status}</span>
+      {project?.profile && <span className={s.instance} title={project.profile.path}>{project.profile.path}</span>}
+      {project && <span>{project.connection}</span>}
+      {active && <span>{active.x}, {active.y} · {active.zoom}%</span>}</footer>
     {modal === "commands" ? <Modal title="Command palette" close={() => setModal(undefined)}>
       <Commands commands={commands} execute={execute} />
     </Modal> : modal && <Modal title={"Discard changes to " + modal.title + "?"} close={() => setModal(undefined)}>

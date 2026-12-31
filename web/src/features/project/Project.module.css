@@ -1,0 +1,10 @@
+.page { width: min(540px, 100%); display: grid; gap: 16px; overflow-wrap: anywhere; }
+.page h1, .page h2, .page p { margin: 0; }
+.page p { line-height: 1.55; }
+.page [role=alert], .form [role=alert] { color: var(--red); }
+.card, .form { display: grid; gap: 12px; min-width: 0; }
+.card { padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.page .path { justify-content: start; text-align: left; white-space: normal; font: var(--mono); padding: 10px; border: 1px solid var(--border); }
+.page select { width: 100%; color: var(--text); background: var(--background); border: 1px solid var(--border); margin-top: 6px; }
+.page strong { color: var(--accent); }

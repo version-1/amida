@@ -3,6 +3,8 @@ import { expect, test } from "@playwright/test";
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.route("**/api/v1/health", route => route.fulfill({ json: { status: "ok" } }));
+  await page.route("**/api/v1/projects", route => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/codex", route => route.fulfill({ status: 503 }));
   await page.goto("/");
 });
 
