@@ -7,6 +7,7 @@ import { Workbench } from "./Workbench";
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.restoreAllMocks();
 });
 

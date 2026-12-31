@@ -1,0 +1,12 @@
+.fields, .fields label { display: grid; gap: 8px; min-width: 0; }
+.fields { padding: 4px; overflow: auto; overflow-wrap: anywhere; }
+.fields :is(input, select, textarea) {
+  width: 100%; min-width: 0; padding: 7px; border-radius: 5px;
+  background: var(--background); border: 1px solid var(--border); color: inherit; font: inherit;
+}
+.fields textarea { height: 140px; font: var(--mono); }
+.fields button { justify-content: flex-start; white-space: normal; text-align: left; }
+.fields .save { background: var(--accent); color: var(--background); padding: 6px 14px; }
+.fields button:disabled { opacity: .55; cursor: default; }
+.fields strong, .fields [role=alert] { color: var(--amber); }
+.fields section { display: grid; gap: 10px; }

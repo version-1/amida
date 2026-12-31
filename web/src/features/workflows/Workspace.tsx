@@ -1,0 +1,189 @@
+import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { runNotifications } from "../../api/events";
+import { useStore } from "zustand";
+import { createEditor, dirty, type DocumentTab } from "../workbench/store";
+import { change, inspect, serialize, type Draft } from "./definition";
+import { Conflict, list, read, recent, save } from "./files";
+import s from "./Workspace.module.css";
+
+type Store = ReturnType<typeof createEditor>;
+const key = (instance: string, path: string) => ["file", instance, path];
+
+export function useWorkspace() {
+  const [cache] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  useEffect(() => {
+    cache.mount();
+    return () => cache.unmount();
+  }, [cache]);
+  const [instance, select] = useState(() => sessionStorage.getItem("amida:instance") ?? "");
+  const [stores] = useState(() => new Map<string, Store>());
+  function editor(id: string) {
+    let store = stores.get(id);
+    if (!store) {
+      store = createEditor(id);
+      stores.set(id, store);
+    }
+    return store;
+  }
+  const store = editor(instance);
+  const [lastRun, setLastRun] = useState("");
+  useEffect(() => {
+    function notify(event: Event) {
+      const { runId, type } = (event as CustomEvent).detail;
+      setLastRun(runId + " · " + type);
+    }
+    runNotifications.addEventListener("run", notify);
+    return () => runNotifications.removeEventListener("run", notify);
+  }, []);
+  const projects = useQuery({ queryKey: ["projects"], queryFn: recent }, cache);
+  const files = useQuery({ queryKey: ["files", instance], queryFn: () => list(instance), enabled: !!instance }, cache);
+  function choose(id: string) {
+    if (!instance && id) {
+      const target = editor(id);
+      const { tabs, files, remove } = store.getState();
+      const active = sessionStorage.getItem("amida:active:");
+      for (const tab of tabs) {
+        const draft = files[tab.file];
+        const next = target.getState().create();
+        target.getState().update(next, draft);
+        const { zoom, selection, x, y } = tab;
+        target.getState().edit(next, { zoom, selection, x, y });
+        if (tab.id === active) sessionStorage.setItem("amida:active:" + id, next);
+        remove(tab.id);
+      }
+    }
+    sessionStorage.setItem("amida:instance", id);
+    select(id);
+  }
+  return { cache, lastRun, store, instance, projects, files, choose };
+}
+
+type Workspace = ReturnType<typeof useWorkspace>;
+type Props = { workspace: Workspace; store: Store; open: (id: string) => void };
+
+function useOpenFile(store: Store, open: Props["open"]) {
+  const [error, setError] = useState("");
+  function show(path: string, base: Draft["base"]) {
+    try {
+      open(store.getState().openFile(path, base));
+      setError("");
+    } catch { setError("Invalid workflow or graph."); }
+  }
+  return { show, error, setError };
+}
+
+export function Explorer({ workspace, store, open }: Props) {
+  const { projects, files, instance, choose, cache } = workspace;
+  const { show, error } = useOpenFile(store, open);
+  const load = useMutation({
+    mutationFn: (path: string) => cache.fetchQuery({
+      queryKey: key(instance, path), queryFn: ({ signal }) => read(instance, path, signal),
+    }),
+  }, cache);
+  return <div className={s.fields}>
+    {!!projects.data?.length && <select aria-label="Project" value={instance}
+      onChange={e => choose(e.target.value)}>
+      <option value="">Select project</option>
+      {projects.data.map(p => <option key={p.instanceId} value={p.instanceId}>{p.path}</option>)}
+    </select>}
+    {instance && <button onClick={() => files.refetch()}>Refresh files</button>}
+    {files.data?.map(({ path }) => <button key={path} onClick={() => load.mutate(path, { onSuccess: base => show(path, base) })}>{path}</button>)}
+    {error && <p role="alert">{error}</p>}
+    {(files.error || load.error) && <p role="alert">Could not open project files.</p>}
+  </div>;
+}
+
+function preview(draft: Draft) {
+  try { return serialize(draft); } catch { return JSON.stringify(draft.edits, null, 2); }
+}
+
+export function Inspector({ workspace, store, open, tab }: Props & { tab: DocumentTab }) {
+  const { instance, cache } = workspace;
+  const { file, location } = tab;
+  const { files, update, openTab } = useStore(store);
+  const draft = files[file];
+  const { path, base } = draft;
+  const { workflow, children, graph, name, deadline } = inspect(draft, location);
+  const queryKey = key(instance, path);
+  const disk = useQuery({
+    queryKey, queryFn: ({ signal }) => read(instance, path, signal),
+    enabled: !!instance && !!base.version,
+  }, cache);
+  const write = useMutation({
+    mutationFn: async (submitted: Draft) => {
+      await cache.cancelQueries({ queryKey });
+      return save(instance, submitted);
+    },
+    onSuccess: async (saved, submitted) => {
+      await cache.cancelQueries({ queryKey });
+      cache.setQueryData(queryKey, saved);
+      const current = store.getState().files[file];
+      if (!current || current.base !== submitted.base || current.path !== submitted.path) return;
+      const edits = { ...current.edits };
+      for (const [field, value] of Object.entries(submitted.edits)) {
+        if (edits[field] === value) delete edits[field];
+        else if (!(field in edits)) {
+          const location = JSON.parse(field);
+          const name = location.pop();
+          const view = inspect(submitted, location);
+          edits[field] = (name === "name" ? view.name : name === "description" ? view.description : view.deadline).original;
+        }
+      }
+      update(file, { path, base: saved, edits });
+      void cache.invalidateQueries({ queryKey: ["files", instance] });
+    },
+    onError: error => {
+      if (error instanceof Conflict) void disk.refetch();
+    },
+  }, cache);
+  const { show, error, setError } = useOpenFile(store, open);
+  const shared = useMutation({
+    mutationFn: (target: string) => cache.fetchQuery({
+      queryKey: key(instance, target), queryFn: ({ signal }) => read(instance, target, signal),
+    }),
+  }, cache);
+  const conflict = disk.data && disk.data.version !== base.version;
+  function input(field: typeof name) {
+    return { value: field.value, onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+      update(file, change(draft, field, e.target.value)) };
+  }
+  return <div className={s.fields}>
+    <h2>{workflow ? "Workflow" : "Graph"} settings</h2>
+    {workflow && <label>Name<input {...input(name)} /></label>}
+    <label>Timeout (ms)<input inputMode="numeric" placeholder="No timeout" {...input(deadline)} /></label>
+    {!base.version ? <label>Workflow file<input placeholder="workflows/example.yaml" value={path} disabled={write.isPending}
+      onChange={e => update(file, { ...draft, path: e.target.value })} /></label> : <code>{path}</code>}
+    <div>
+      <button className={s.save} disabled={!instance || !dirty(draft) || write.isPending || !!conflict}
+        onClick={() => write.mutate(draft)}>Save</button>
+      {base.version && <button onClick={() => disk.refetch()}>Check disk</button>}
+    </div>
+    {!instance && <p>Select a project in the sidebar to save.</p>}
+    {write.error && <p role="alert">{write.error.message} Draft retained.</p>}
+    {(disk.error || shared.error) && <p role="alert">Could not read file. Draft retained.</p>}
+    {conflict && <section>
+      <strong>File changed on disk</strong>
+      <label>Local draft<textarea readOnly value={preview(draft)} /></label>
+      <label>Disk version<textarea readOnly value={disk.data.content} /></label>
+      <button onClick={() => {
+        if (!window.confirm("Discard local edits and reopen the disk version?")) return;
+        try { inspect({ ...draft, base: disk.data, edits: {} }, []); } catch { setError("Invalid disk version."); return; }
+        const state = store.getState();
+        const id = state.openTab(file, tab.title, []);
+        for (const t of state.tabs) if (t.file === file && t.id !== id) state.remove(t.id);
+        update(file, { path, base: disk.data, edits: {} });
+        open(id);
+        write.reset();
+      }}>Use disk version</button>
+    </section>}
+    {error && <p role="alert">{error}</p>}
+    {children.map(({ id, action }, index) => action.inline ?
+      <button key={id} onClick={() => {
+        const child = [...graph, "nodes", index, "action", "inline"];
+        try { inspect(draft, child); } catch { setError("Invalid child graph."); return; }
+        open(openTab(file, id, child));
+      }}>Child · {id}</button> :
+      action.shared && <button key={id} onClick={() => shared.mutate(action.shared!.path, { onSuccess: (base, path) => show(path, base) })}>Shared · {id}</button>)}
+  </div>;
+}

@@ -5,12 +5,16 @@ import { Boxes, FilePlus2, Keyboard, PanelBottom, PanelLeft, PanelRight, Search,
 import { Button } from "../../components/Controls";
 import { Commands, Modal, type Command } from "./Commands";
 import { usePanels } from "./Panels";
-import { createEditor, type DocumentTab } from "./store";
+import { dirty as isDirty, type DocumentTab } from "./store";
+import { change, inspect, type Draft } from "../workflows/definition";
+import { Explorer, Inspector, useWorkspace } from "../workflows/Workspace";
 import s from "./Workbench.module.css";
 
-function Editor({ tab, edit }: {
+function Editor({ tab, edit, draft, update }: {
+  draft: Draft; update: (file: string, draft: Draft) => void;
   tab: DocumentTab; edit: (id: string, patch: Partial<Omit<DocumentTab, "id" | "title">>) => void;
 }) {
+  const view = inspect(draft, tab.location);
   const { id, x, y, zoom } = tab;
   return <>
     <div className={s.toolbar}>
@@ -35,9 +39,9 @@ function Editor({ tab, edit }: {
         if (e.key === "ArrowUp" || e.key === "ArrowDown") edit(id, { y: y + (e.key === "ArrowUp" ? -10 : 10) });
       }}>
       <label style={{ transform: "translate(" + x + "px," + y + "px) scale(" + zoom / 100 + ")" }}>
-        {tab.title}
-        <textarea aria-label="Draft" placeholder="Add a workflow description…" value={tab.draft}
-          onChange={e => edit(id, { draft: e.target.value })} />
+        {view.workflow ? view.name.value : tab.title}
+        {view.workflow && <textarea aria-label="Draft" placeholder="Add a workflow description…" value={view.description.value}
+          onChange={e => update(tab.file, change(draft, view.description, e.target.value))} />}
       </label>
     </div>
   </>;
@@ -46,16 +50,28 @@ function Editor({ tab, edit }: {
 export function Workbench({ status, grid, settings }: {
   status: string; grid: boolean; settings: ReactNode;
 }) {
-  const [store] = useState(createEditor);
-  const { tabs, create, edit, remove } = useStore(store);
+  const workspace = useWorkspace();
+  return <Session key={workspace.instance} {...{ workspace, status, grid, settings }} />;
+}
+
+function Session({ workspace, status, grid, settings }: {
+  workspace: ReturnType<typeof useWorkspace>; status: string; grid: boolean; settings: ReactNode;
+}) {
+  const { store } = workspace;
+  const { tabs, files, update, create, edit, remove } = useStore(store);
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const position = "amida:active:" + workspace.instance;
+  useEffect(() => {
+    navigate("/" + (sessionStorage.getItem(position) ?? ""), { replace: true });
+  }, []);
   const active = tabs.find(tab => pathname === "/" + tab.id);
   const [special, setSpecial] = useState<string[]>([]);
   const [modal, setModal] = useState<"commands" | DocumentTab>();
   const { pane, toggle, visible, dismiss } = usePanels();
   const open = (id: string) => {
     dismiss();
+    if (/^\d+$/.test(id)) sessionStorage.setItem(position, id);
     navigate("/" + id);
   };
   function openTool(name: string) {
@@ -87,7 +103,7 @@ export function Workbench({ status, grid, settings }: {
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   });
-  const dirty = tabs.some(tab => tab.draft);
+  const dirty = Object.values(files).some(isDirty);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
@@ -120,10 +136,11 @@ export function Workbench({ status, grid, settings }: {
       </nav>
       {pane("Sidebar", <>
         <h2>Workflows</h2>
+        <Explorer {...{ workspace, store, open }} />
         <div className={s.documents}>
           {tabs.map(tab => <button key={tab.id} onClick={() => open(tab.id)}>{tab.title}</button>)}
         </div>
-        {!tabs.length && <p>No workflows</p>}
+        {!tabs.length && !workspace.files.data?.length && <p>No workflows</p>}
       </>)}
       <div className={s.center}>
         <div className={s.tabs} role="tablist" aria-label="Open documents">
@@ -135,27 +152,28 @@ export function Workbench({ status, grid, settings }: {
                   if (pathname === "/" + item.id) node?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
                 }}
                 onClick={() => open(item.id)}>
-                {item.title}{tab?.draft && <span aria-label="Unsaved">●</span>}
+                {item.title}{tab && isDirty(files[tab.file]) && <span aria-label="Unsaved">●</span>}
               </button>
-              <button aria-label={"Close " + item.title} onClick={() => tab?.draft ? setModal(tab) : close(item.id)}><X /></button>
+              <button aria-label={"Close " + item.title} onClick={() => tab && isDirty(files[tab.file]) && !tabs.some(t => t.file === tab.file && t !== tab) ? setModal(tab) : close(item.id)}><X /></button>
             </div>;
           })}
         </div>
         <main className={grid ? s.grid : ""}>
-          {active ? <Editor key={active.id} tab={active} edit={edit} /> :
+          {active ? <Editor key={active.id} tab={active} edit={edit} draft={files[active.file]} update={update} /> :
             pathname === "/Settings" ? settings :
             pathname === "/Shortcuts" ? <div><h1>Keyboard shortcuts</h1><Commands commands={commands} execute={execute} /></div> :
-            <div className={s.welcome}><Boxes /><h1>Welcome to Amida</h1><p>No projects yet</p>
+            <div className={s.welcome}><Boxes /><h1>Welcome to Amida</h1>{!workspace.projects.data?.length && <p>No projects yet</p>}
               <Button primary onClick={() => open(create())}>Create workflow</Button></div>}
         </main>
         {pane("Panel", <>
           <div className={s.row}>{["Logs", "Output", "Problems"].map(name =>
             <button key={name} aria-pressed={name === channel} onClick={() => setChannel(name)}>{name}</button>)}</div>
+          {channel === "Logs" && workspace.lastRun && <p>{workspace.lastRun}</p>}
           <p>{channel === "Logs" ? "Connection · " + status : "No " + channel.toLowerCase()}</p>
         </>)}
       </div>
       {pane("Inspector", <><h2>Inspector</h2><p>{active?.selection ?? "Nothing selected"}</p>
-        {active && <p>{active.title} · {active.draft.length} characters</p>}</>)}
+        {active && <Inspector key={active.id} tab={active} {...{ workspace, store, open }} />}</>)}
     </div>
     <footer><span>{status}</span>{active && <span>{active.x}, {active.y} · {active.zoom}%</span>}</footer>
     {modal === "commands" ? <Modal title="Command palette" close={() => setModal(undefined)}>
