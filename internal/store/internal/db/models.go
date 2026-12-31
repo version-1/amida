@@ -13,3 +13,19 @@ type Instance struct {
 type Project struct {
 	ID string
 }
+
+type Run struct {
+	InstanceID string
+	ID         string
+	Definition string
+	State      string
+	Position   int64
+}
+
+type RunEvent struct {
+	InstanceID string
+	RunID      string
+	Position   int64
+	Kind       string
+	Payload    string
+}
