@@ -9,7 +9,6 @@ import (
 )
 
 type Supervisor struct {
-	Approvals *Approvals
 	sessions  sync.Map // store.SessionKey -> completion channel
 	mu        sync.Mutex
 	status    Status
@@ -21,6 +20,7 @@ type Supervisor struct {
 	saveErr   error
 	command   func() *exec.Cmd
 	delay     time.Duration
+	Approvals *Approvals
 }
 
 func NewSupervisor() *Supervisor {
@@ -44,6 +44,9 @@ func (s *Supervisor) Start(parent context.Context) {
 	defer s.mu.Unlock()
 	if s.stopped || s.cancel != nil || s.saveErr != nil || parent.Err() != nil {
 		return
+	}
+	if s.status.State == "idle" && s.Approvals == nil {
+		s.Approvals, _ = parent.Value(approvalsKey{}).(*Approvals)
 	}
 	ctx, cancel := context.WithCancel(parent)
 	s.cancel = cancel

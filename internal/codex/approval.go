@@ -242,6 +242,13 @@ func (b *Approvals) handlers() map[string]Handler {
 	}
 }
 
+type approvalsKey struct{}
+
+// WithApprovals binds the daemon’s approval service to its supervisor lifetime.
+func WithApprovals(ctx context.Context, b *Approvals) context.Context {
+	return context.WithValue(ctx, approvalsKey{}, b)
+}
+
 type waitKey struct{}
 
 func WithApprovalWait(ctx context.Context, f func(int)) context.Context {

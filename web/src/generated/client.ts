@@ -5,6 +5,35 @@
  * OpenAPI spec version: 1.0.0
  */
 import { download } from "../download";
+export type CodexStatusState =
+  (typeof CodexStatusState)[keyof typeof CodexStatusState];
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const CodexStatusState = {
+  idle: "idle",
+  starting: "starting",
+  ready: "ready",
+  unavailable: "unavailable",
+  disconnected: "disconnected",
+  backoff: "backoff",
+  manual: "manual",
+  stopped: "stopped",
+} as const;
+
+export interface CodexStatus {
+  state: CodexStatusState;
+  /** @minimum 0 */
+  generation: number;
+  authenticated: boolean;
+  requiresAuth: boolean;
+  models: CodexModel[];
+}
+
+export interface CodexModel {
+  id: string;
+  efforts: string[];
+}
+
 export type ApprovalRecordOperation = { [key: string]: unknown };
 
 export type ApprovalRecordStatus =
@@ -37,35 +66,6 @@ export interface ApprovalRecord {
   deadline: string;
   status: ApprovalRecordStatus;
   decision: string;
-}
-
-export type CodexStatusState =
-  (typeof CodexStatusState)[keyof typeof CodexStatusState];
-
-// eslint-disable-next-line @typescript-eslint/no-redeclare
-export const CodexStatusState = {
-  idle: "idle",
-  starting: "starting",
-  ready: "ready",
-  unavailable: "unavailable",
-  disconnected: "disconnected",
-  backoff: "backoff",
-  manual: "manual",
-  stopped: "stopped",
-} as const;
-
-export interface CodexStatus {
-  state: CodexStatusState;
-  /** @minimum 0 */
-  generation: number;
-  authenticated: boolean;
-  requiresAuth: boolean;
-  models: CodexModel[];
-}
-
-export interface CodexModel {
-  id: string;
-  efforts: string[];
 }
 
 export type FileEntryKind = (typeof FileEntryKind)[keyof typeof FileEntryKind];

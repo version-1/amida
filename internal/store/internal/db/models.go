@@ -21,17 +21,6 @@ type ArtifactInput struct {
 	InputID    string
 }
 
-type CodexApproval struct {
-	ID         string
-	InstanceID string
-	Generation int64
-	RequestID  string
-	Details    string
-	Deadline   int64
-	Status     string
-	Decision   string
-}
-
 type CodexAttempt struct {
 	AttemptID  string
 	ThreadID   string
@@ -41,6 +30,17 @@ type CodexAttempt struct {
 	Effort     string
 	Cwd        string
 	Active     int64
+}
+
+type CodexRequestApproval struct {
+	ID         string
+	InstanceID string
+	Generation int64
+	RequestID  string
+	Details    string
+	Deadline   int64
+	Status     string
+	Decision   string
 }
 
 type CodexSession struct {

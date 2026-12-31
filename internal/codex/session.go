@@ -17,10 +17,12 @@ import (
 
 type Settings struct{ Model, Effort string }
 type TurnRequest struct {
-	AttemptID, Cwd, RunID, NodeID string
-	Action                        Settings
-	Input                         []json.RawMessage
-	OutputSchema                  json.RawMessage
+	AttemptID, Cwd string
+	Action         Settings
+	Input          []json.RawMessage
+	OutputSchema   json.RawMessage
+
+	RunID, NodeID string
 }
 
 var ErrConfiguration = errors.New("invalid codex turn configuration")

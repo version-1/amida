@@ -559,26 +559,6 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
   schemas:
-    ApprovalRecord:
-      type: object
-      required: [id, instanceId, projectId, runId, nodeId, attemptId, threadId, turnId, generation, requestId, method, operation, choices, deadline, status, decision]
-      properties:
-        id: {type: string}
-        instanceId: {type: string}
-        projectId: {type: string}
-        runId: {type: string}
-        nodeId: {type: string}
-        attemptId: {type: string}
-        threadId: {type: string}
-        turnId: {type: string}
-        generation: {type: integer, format: int64}
-        requestId: {type: string}
-        method: {type: string}
-        operation: {type: object, additionalProperties: true}
-        choices: {type: array, items: {type: string}}
-        deadline: {type: string, format: date-time}
-        status: {type: string, enum: [waiting_approval, recorded, resolved, expired, disconnected, cancelled]}
-        decision: {type: string}
     CodexStatus:
       type: object
       required: [state, generation, authenticated, requiresAuth, models]
@@ -600,6 +580,26 @@ components:
         efforts:
           type: array
           items: { type: string }
+    ApprovalRecord:
+      type: object
+      required: [id, instanceId, projectId, runId, nodeId, attemptId, threadId, turnId, generation, requestId, method, operation, choices, deadline, status, decision]
+      properties:
+        id: {type: string}
+        instanceId: {type: string}
+        projectId: {type: string}
+        runId: {type: string}
+        nodeId: {type: string}
+        attemptId: {type: string}
+        threadId: {type: string}
+        turnId: {type: string}
+        generation: {type: integer, format: int64}
+        requestId: {type: string}
+        method: {type: string}
+        operation: {type: object, additionalProperties: true}
+        choices: {type: array, items: {type: string}}
+        deadline: {type: string, format: date-time}
+        status: {type: string, enum: [waiting_approval, recorded, resolved, expired, disconnected, cancelled]}
+        decision: {type: string}
     FileEntry:
       type: object
       required: [path, kind]

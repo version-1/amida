@@ -32,12 +32,12 @@ func (s *Store) SaveApproval(ctx context.Context, a Approval) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO codex_approvals(id,instance_id,generation,request_id,details,deadline,status) VALUES(?,?,?,?,?,?,'waiting_approval')`, a.ID, a.InstanceID, a.Generation, a.RequestID, string(data), a.Deadline.UnixMilli())
+	_, err = s.db.ExecContext(ctx, `INSERT INTO codex_request_approvals(id,instance_id,generation,request_id,details,deadline,status) VALUES(?,?,?,?,?,?,'waiting_approval')`, a.ID, a.InstanceID, a.Generation, a.RequestID, string(data), a.Deadline.UnixMilli())
 	return err
 }
 
 func (s *Store) RecordApproval(ctx context.Context, instance uuid.UUID, id, decision string) (bool, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE codex_approvals SET status='recorded',decision=?
+	res, err := s.db.ExecContext(ctx, `UPDATE codex_request_approvals SET status='recorded',decision=?
  WHERE instance_id=? AND id=? AND status='waiting_approval' AND deadline>unixepoch('subsec')*1000
  AND EXISTS(SELECT 1 FROM json_each(details,'$.choices') WHERE value=?)`, decision, instance, id, decision)
 	if err != nil {
@@ -48,12 +48,12 @@ func (s *Store) RecordApproval(ctx context.Context, instance uuid.UUID, id, deci
 }
 
 func (s *Store) CloseApproval(ctx context.Context, id, status string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE codex_approvals SET status=? WHERE id=? AND status IN ('waiting_approval','recorded')`, status, id)
+	_, err := s.db.ExecContext(ctx, `UPDATE codex_request_approvals SET status=? WHERE id=? AND status IN ('waiting_approval','recorded')`, status, id)
 	return err
 }
 
 func (s *Store) Approvals(ctx context.Context, instance uuid.UUID) ([]Approval, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT details,status,decision FROM codex_approvals WHERE instance_id=? ORDER BY rowid`, instance)
+	rows, err := s.db.QueryContext(ctx, `SELECT details,status,decision FROM codex_request_approvals WHERE instance_id=? ORDER BY rowid`, instance)
 	if err != nil {
 		return nil, err
 	}

@@ -1,5 +1,5 @@
 -- +goose Up
-CREATE TABLE codex_approvals (
+CREATE TABLE codex_request_approvals (
     id TEXT PRIMARY KEY,
     instance_id TEXT NOT NULL,
     generation INTEGER NOT NULL,
@@ -10,6 +10,6 @@ CREATE TABLE codex_approvals (
     decision TEXT NOT NULL DEFAULT '',
     UNIQUE(generation, request_id)
 ) STRICT;
-CREATE INDEX approvals_instance ON codex_approvals(instance_id,status);
+CREATE INDEX approvals_instance ON codex_request_approvals(instance_id,status);
 -- +goose Down
-DROP TABLE codex_approvals;
+DROP TABLE codex_request_approvals;
