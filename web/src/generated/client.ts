@@ -4,6 +4,43 @@
  * Amida API
  * OpenAPI spec version: 1.0.0
  */
+export type FileEntryKind = (typeof FileEntryKind)[keyof typeof FileEntryKind];
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const FileEntryKind = {
+  workflow: "workflow",
+  graph: "graph",
+  markdown: "markdown",
+  schema: "schema",
+} as const;
+
+export interface FileEntry {
+  path: string;
+  kind: FileEntryKind;
+}
+
+export interface ProjectFile {
+  content: string;
+  /**
+   * SHA-256 of the original bytes
+   * @pattern ^[0-9a-f]{64}$
+   */
+  version: string;
+}
+
+export interface NewFile {
+  content: string;
+}
+
+export interface FileEdit {
+  content: string;
+  /**
+   * SHA-256 of the original bytes
+   * @pattern ^[0-9a-f]{64}$
+   */
+  version: string;
+}
+
 export type NavigationTargetKind =
   (typeof NavigationTargetKind)[keyof typeof NavigationTargetKind];
 
@@ -178,6 +215,27 @@ export type StartRunBodyInput = { [key: string]: unknown };
 export type StartRunBody = {
   version: Version;
   input?: StartRunBodyInput;
+};
+
+export type GetProjectFileParams = {
+  /**
+   * Path relative to .amida under workflows/ or graphs/
+   */
+  path: string;
+};
+
+export type CreateProjectFileParams = {
+  /**
+   * Path relative to .amida under workflows/ or graphs/
+   */
+  path: string;
+};
+
+export type UpdateProjectFileParams = {
+  /**
+   * Path relative to .amida under workflows/ or graphs/
+   */
+  path: string;
 };
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -797,4 +855,266 @@ export const cancelRun = async (
     status: res.status,
     headers: res.headers,
   } as cancelRunResponse;
+};
+
+export type listProjectFilesResponse200 = {
+  data: FileEntry[];
+  status: 200;
+};
+
+export type listProjectFilesResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type listProjectFilesResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200 | 409>;
+};
+
+export type listProjectFilesResponseSuccess = listProjectFilesResponse200 & {
+  headers: Headers;
+};
+export type listProjectFilesResponseError = (
+  | listProjectFilesResponse409
+  | listProjectFilesResponseDefault
+) & {
+  headers: Headers;
+};
+
+export type listProjectFilesResponse =
+  | listProjectFilesResponseSuccess
+  | listProjectFilesResponseError;
+
+export const getListProjectFilesUrl = (instanceId: string) => {
+  return `/api/v1/projects/${instanceId}/files`;
+};
+
+export const listProjectFiles = async (
+  instanceId: string,
+  options?: RequestInit,
+): Promise<listProjectFilesResponse> => {
+  const res = await fetch(getListProjectFilesUrl(instanceId), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listProjectFilesResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listProjectFilesResponse;
+};
+
+export type getProjectFileResponse200 = {
+  data: ProjectFile;
+  status: 200;
+};
+
+export type getProjectFileResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type getProjectFileResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200 | 409>;
+};
+
+export type getProjectFileResponseSuccess = getProjectFileResponse200 & {
+  headers: Headers;
+};
+export type getProjectFileResponseError = (
+  | getProjectFileResponse409
+  | getProjectFileResponseDefault
+) & {
+  headers: Headers;
+};
+
+export type getProjectFileResponse =
+  | getProjectFileResponseSuccess
+  | getProjectFileResponseError;
+
+export const getGetProjectFileUrl = (
+  instanceId: string,
+  params: GetProjectFileParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v1/projects/${instanceId}/file?${stringifiedParams}`
+    : `/api/v1/projects/${instanceId}/file`;
+};
+
+export const getProjectFile = async (
+  instanceId: string,
+  params: GetProjectFileParams,
+  options?: RequestInit,
+): Promise<getProjectFileResponse> => {
+  const res = await fetch(getGetProjectFileUrl(instanceId, params), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getProjectFileResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getProjectFileResponse;
+};
+
+export type createProjectFileResponse200 = {
+  data: ProjectFile;
+  status: 200;
+};
+
+export type createProjectFileResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type createProjectFileResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200 | 409>;
+};
+
+export type createProjectFileResponseSuccess = createProjectFileResponse200 & {
+  headers: Headers;
+};
+export type createProjectFileResponseError = (
+  | createProjectFileResponse409
+  | createProjectFileResponseDefault
+) & {
+  headers: Headers;
+};
+
+export type createProjectFileResponse =
+  | createProjectFileResponseSuccess
+  | createProjectFileResponseError;
+
+export const getCreateProjectFileUrl = (
+  instanceId: string,
+  params: CreateProjectFileParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v1/projects/${instanceId}/file?${stringifiedParams}`
+    : `/api/v1/projects/${instanceId}/file`;
+};
+
+export const createProjectFile = async (
+  instanceId: string,
+  newFile: NewFile,
+  params: CreateProjectFileParams,
+  options?: RequestInit,
+): Promise<createProjectFileResponse> => {
+  const res = await fetch(getCreateProjectFileUrl(instanceId, params), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(newFile),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createProjectFileResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as createProjectFileResponse;
+};
+
+export type updateProjectFileResponse200 = {
+  data: ProjectFile;
+  status: 200;
+};
+
+export type updateProjectFileResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type updateProjectFileResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200 | 409>;
+};
+
+export type updateProjectFileResponseSuccess = updateProjectFileResponse200 & {
+  headers: Headers;
+};
+export type updateProjectFileResponseError = (
+  | updateProjectFileResponse409
+  | updateProjectFileResponseDefault
+) & {
+  headers: Headers;
+};
+
+export type updateProjectFileResponse =
+  | updateProjectFileResponseSuccess
+  | updateProjectFileResponseError;
+
+export const getUpdateProjectFileUrl = (
+  instanceId: string,
+  params: UpdateProjectFileParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v1/projects/${instanceId}/file?${stringifiedParams}`
+    : `/api/v1/projects/${instanceId}/file`;
+};
+
+export const updateProjectFile = async (
+  instanceId: string,
+  fileEdit: FileEdit,
+  params: UpdateProjectFileParams,
+  options?: RequestInit,
+): Promise<updateProjectFileResponse> => {
+  const res = await fetch(getUpdateProjectFileUrl(instanceId, params), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(fileEdit),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateProjectFileResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as updateProjectFileResponse;
 };

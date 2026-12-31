@@ -19,6 +19,14 @@ const (
 	LocalTokenScopes     = "LocalToken.Scopes"
 )
 
+// Defines values for FileEntryKind.
+const (
+	FileEntryKindGraph    FileEntryKind = "graph"
+	FileEntryKindMarkdown FileEntryKind = "markdown"
+	FileEntryKindSchema   FileEntryKind = "schema"
+	FileEntryKindWorkflow FileEntryKind = "workflow"
+)
+
 // Defines values for NavigationTargetKind.
 const (
 	NavigationTargetKindArtifact NavigationTargetKind = "Artifact"
@@ -62,6 +70,23 @@ type EventId = int
 // EventPosition Zero before the first event.
 type EventPosition = int
 
+// FileEdit defines model for FileEdit.
+type FileEdit struct {
+	Content string `json:"content"`
+
+	// Version SHA-256 of the original bytes
+	Version string `json:"version"`
+}
+
+// FileEntry defines model for FileEntry.
+type FileEntry struct {
+	Kind FileEntryKind `json:"kind"`
+	Path string        `json:"path"`
+}
+
+// FileEntryKind defines model for FileEntry.Kind.
+type FileEntryKind string
+
 // NavigationTarget defines model for NavigationTarget.
 type NavigationTarget struct {
 	ApprovalId *string                 `json:"approvalId,omitempty"`
@@ -77,6 +102,11 @@ type NavigationTargetKind string
 // NavigationTargetNotice defines model for NavigationTarget.Notice.
 type NavigationTargetNotice string
 
+// NewFile defines model for NewFile.
+type NewFile struct {
+	Content string `json:"content"`
+}
+
 // Profile defines model for Profile.
 type Profile struct {
 	InstanceId openapi_types.UUID `json:"instanceId"`
@@ -84,6 +114,14 @@ type Profile struct {
 	ProjectId  openapi_types.UUID `json:"projectId"`
 	Settings   Settings           `json:"settings"`
 	Trusted    bool               `json:"trusted"`
+}
+
+// ProjectFile defines model for ProjectFile.
+type ProjectFile struct {
+	Content string `json:"content"`
+
+	// Version SHA-256 of the original bytes
+	Version string `json:"version"`
 }
 
 // ProjectId defines model for ProjectId.
@@ -151,6 +189,24 @@ type GetNavigationParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 }
 
+// GetProjectFileParams defines parameters for GetProjectFile.
+type GetProjectFileParams struct {
+	// Path Path relative to .amida under workflows/ or graphs/
+	Path string `form:"path" json:"path"`
+}
+
+// CreateProjectFileParams defines parameters for CreateProjectFile.
+type CreateProjectFileParams struct {
+	// Path Path relative to .amida under workflows/ or graphs/
+	Path string `form:"path" json:"path"`
+}
+
+// UpdateProjectFileParams defines parameters for UpdateProjectFile.
+type UpdateProjectFileParams struct {
+	// Path Path relative to .amida under workflows/ or graphs/
+	Path string `form:"path" json:"path"`
+}
+
 // StreamRunEventsParams defines parameters for StreamRunEvents.
 type StreamRunEventsParams struct {
 	// LastEventID Resume strictly after this position.
@@ -168,6 +224,12 @@ type CreateProjectJSONRequestBody = Directory
 
 // RegisterProjectJSONRequestBody defines body for RegisterProject for application/json ContentType.
 type RegisterProjectJSONRequestBody = Directory
+
+// CreateProjectFileJSONRequestBody defines body for CreateProjectFile for application/json ContentType.
+type CreateProjectFileJSONRequestBody = NewFile
+
+// UpdateProjectFileJSONRequestBody defines body for UpdateProjectFile for application/json ContentType.
+type UpdateProjectFileJSONRequestBody = FileEdit
 
 // UpdateSettingsJSONRequestBody defines body for UpdateSettings for application/json ContentType.
 type UpdateSettingsJSONRequestBody = Settings
@@ -195,6 +257,18 @@ type ServerInterface interface {
 
 	// (POST /api/v1/projects/register)
 	RegisterProject(w http.ResponseWriter, r *http.Request)
+
+	// (GET /api/v1/projects/{instanceId}/file)
+	GetProjectFile(w http.ResponseWriter, r *http.Request, instanceId openapi_types.UUID, params GetProjectFileParams)
+
+	// (POST /api/v1/projects/{instanceId}/file)
+	CreateProjectFile(w http.ResponseWriter, r *http.Request, instanceId openapi_types.UUID, params CreateProjectFileParams)
+
+	// (PUT /api/v1/projects/{instanceId}/file)
+	UpdateProjectFile(w http.ResponseWriter, r *http.Request, instanceId openapi_types.UUID, params UpdateProjectFileParams)
+
+	// (GET /api/v1/projects/{instanceId}/files)
+	ListProjectFiles(w http.ResponseWriter, r *http.Request, instanceId openapi_types.UUID)
 
 	// (POST /api/v1/projects/{instanceId}/reopen)
 	ReopenProject(w http.ResponseWriter, r *http.Request, instanceId openapi_types.UUID)
@@ -250,6 +324,26 @@ func (_ Unimplemented) CreateProject(w http.ResponseWriter, r *http.Request) {
 
 // (POST /api/v1/projects/register)
 func (_ Unimplemented) RegisterProject(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/projects/{instanceId}/file)
+func (_ Unimplemented) GetProjectFile(w http.ResponseWriter, r *http.Request, instanceId openapi_types.UUID, params GetProjectFileParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/projects/{instanceId}/file)
+func (_ Unimplemented) CreateProjectFile(w http.ResponseWriter, r *http.Request, instanceId openapi_types.UUID, params CreateProjectFileParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /api/v1/projects/{instanceId}/file)
+func (_ Unimplemented) UpdateProjectFile(w http.ResponseWriter, r *http.Request, instanceId openapi_types.UUID, params UpdateProjectFileParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/projects/{instanceId}/files)
+func (_ Unimplemented) ListProjectFiles(w http.ResponseWriter, r *http.Request, instanceId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -426,6 +520,196 @@ func (siw *ServerInterfaceWrapper) RegisterProject(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RegisterProject(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProjectFile operation middleware
+func (siw *ServerInterfaceWrapper) GetProjectFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "instanceId" -------------
+	var instanceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instanceId", chi.URLParam(r, "instanceId"), &instanceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instanceId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetProjectFileParams
+
+	// ------------- Required query parameter "path" -------------
+
+	if paramValue := r.URL.Query().Get("path"); paramValue != "" {
+
+	} else {
+		siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		return
+	}
+
+	err = runtime.BindQueryParameter("form", true, true, "path", r.URL.Query(), &params.Path)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProjectFile(w, r, instanceId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateProjectFile operation middleware
+func (siw *ServerInterfaceWrapper) CreateProjectFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "instanceId" -------------
+	var instanceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instanceId", chi.URLParam(r, "instanceId"), &instanceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instanceId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	ctx = context.WithValue(ctx, CSRFScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateProjectFileParams
+
+	// ------------- Required query parameter "path" -------------
+
+	if paramValue := r.URL.Query().Get("path"); paramValue != "" {
+
+	} else {
+		siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		return
+	}
+
+	err = runtime.BindQueryParameter("form", true, true, "path", r.URL.Query(), &params.Path)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateProjectFile(w, r, instanceId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateProjectFile operation middleware
+func (siw *ServerInterfaceWrapper) UpdateProjectFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "instanceId" -------------
+	var instanceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instanceId", chi.URLParam(r, "instanceId"), &instanceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instanceId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	ctx = context.WithValue(ctx, CSRFScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateProjectFileParams
+
+	// ------------- Required query parameter "path" -------------
+
+	if paramValue := r.URL.Query().Get("path"); paramValue != "" {
+
+	} else {
+		siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		return
+	}
+
+	err = runtime.BindQueryParameter("form", true, true, "path", r.URL.Query(), &params.Path)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateProjectFile(w, r, instanceId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListProjectFiles operation middleware
+func (siw *ServerInterfaceWrapper) ListProjectFiles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "instanceId" -------------
+	var instanceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instanceId", chi.URLParam(r, "instanceId"), &instanceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instanceId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProjectFiles(w, r, instanceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -869,6 +1153,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/projects/register", wrapper.RegisterProject)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/projects/{instanceId}/file", wrapper.GetProjectFile)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/projects/{instanceId}/file", wrapper.CreateProjectFile)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/projects/{instanceId}/file", wrapper.UpdateProjectFile)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/projects/{instanceId}/files", wrapper.ListProjectFiles)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/projects/{instanceId}/reopen", wrapper.ReopenProject)
