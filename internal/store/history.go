@@ -62,6 +62,7 @@ type Attempt struct {
 }
 
 const AttemptRunning = "running"
+const HumanApproval = "human_approval"
 
 // Attempts are store-managed. Only the last attempt of a node can finish.
 type Checkpoint struct {
@@ -199,8 +200,18 @@ func (c *Checkpoint) applyAttempt(a Attempt, next RunState) error {
 		c.Attempts[a.NodeRunID] = append(history, a)
 		return nil
 	}
-	if !running || history[last].ID != a.ID || c.State.Nodes[a.NodeRunID].Status != AttemptRunning {
+	if last < 0 || history[last].ID != a.ID {
 		return ErrStaleAttempt
+	}
+	// Only the pending Human attempt may transition directly from waiting.
+	if !running || c.State.Nodes[a.NodeRunID].Status != AttemptRunning {
+		id := a.NodeRunID
+		_, stillWaiting := next.Waits[id]
+		if history[last].Status != "waiting" || c.State.Nodes[id].Status != "waiting" ||
+			c.State.Waits[id].Kind != HumanApproval || stillWaiting || next.Nodes[id].Status != a.Status ||
+			(a.Status != "succeeded" && a.Status != "failed" && a.Status != "retrying") {
+			return ErrStaleAttempt
+		}
 	}
 	history[last] = a
 	return nil

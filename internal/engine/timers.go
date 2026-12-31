@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/version-1/amida/internal/store"
@@ -136,12 +137,14 @@ func (s Scheduler) expire(ctx context.Context, c *checkpoint, workers map[string
 		}
 		// A queued or waiting invocation has already released its worker.
 		backoffExpired := w.Phase == Ready && w.Run.Status == Retrying && !c.resuming(w)
+		human := c.State.Waits[id].Kind == store.HumanApproval
 		delete(c.State.Waits, id)
 		c.current().Pending[i].Phase = Running
 		if n.Remaining != nil {
 			c.setDeadline(id, now.Add(*n.Remaining))
 		}
-		change := c.current().finish(s.Graph, id, Result{At: now, Error: class}, backoffExpired)
+		result := Result{At: now, Error: class}
+		change := c.current().finish(s.Graph, id, result, backoffExpired)
 		if change.Copies > 0 {
 			var paths []string
 			if err := s.prepare(ctx, c, w, change, &paths); err != nil {
@@ -150,6 +153,11 @@ func (s Scheduler) expire(ctx context.Context, c *checkpoint, workers map[string
 		}
 		n.Status = string(change.State.Run.Status)
 		c.State.Nodes[id] = n
+		if human {
+			a.Status = n.Status
+			a.Result, _ = json.Marshal(result)
+			return true, s.save(ctx, c, a, "human_expired", change.Events)
+		}
 		return true, s.save(ctx, c, a, "deadline_expired", change.Events)
 	}
 	return false, nil

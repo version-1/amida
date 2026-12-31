@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/version-1/amida/internal/action"
 	"github.com/version-1/amida/internal/workflow"
 )
 
@@ -27,6 +28,7 @@ const (
 
 // Node is the fixed definition for the current run, with only outgoing edges.
 type Node struct {
+	Human                               *action.Human
 	Action                              json.RawMessage
 	Input                               workflow.Bindings
 	InputSchema                         *workflow.Schema

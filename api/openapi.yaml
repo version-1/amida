@@ -247,6 +247,44 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/Workflow' }
         default: { $ref: '#/components/responses/Error' }
+  /api/v1/runs/{id}/approvals:
+    get:
+      operationId: listHumanRequests
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: Pending requests for this run
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/HumanRequest' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/runs/{id}/approvals/{requestId}:
+    post:
+      operationId: respondHuman
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [approved]
+              properties:
+                approved: { type: boolean }
+      responses:
+        '204': { description: Response committed }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
   /api/v1/workflows/{id}/runs:
     post:
       operationId: startRun
@@ -577,6 +615,14 @@ components:
         inputIds:
           type: array
           items: { type: string, format: uuid }
+    HumanRequest:
+      type: object
+      required: [requestId, nodeId, prompt]
+      properties:
+        requestId: { type: string, format: uuid }
+        nodeId: { type: string }
+        prompt: { type: string, minLength: 1 }
+        deadline: { type: string, format: date-time }
     ProjectId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
     WorkflowId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
     RunId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }

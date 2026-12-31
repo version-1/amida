@@ -13,6 +13,7 @@ import (
 
 // Access binds both credentials to the Instance selected at daemon startup.
 type Access struct {
+	Human       HumanAccess
 	host, token string
 	instance    uuid.UUID
 	mu          sync.Mutex
