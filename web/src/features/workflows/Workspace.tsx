@@ -10,7 +10,7 @@ import s from "./Workspace.module.css";
 type Store = ReturnType<typeof createEditor>;
 const key = (instance: string, path: string) => ["file", instance, path];
 
-export function useWorkspace() {
+export function useWorkspace(selectedInstance?: string) {
   const [cache] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -18,7 +18,8 @@ export function useWorkspace() {
     setReady(true);
     return () => cache.unmount();
   }, [cache]);
-  const [instance, select] = useState(() => sessionStorage.getItem("amida:instance") ?? "");
+  const [localInstance, select] = useState(() => sessionStorage.getItem("amida:instance") ?? "");
+  const instance = selectedInstance ?? localInstance;
   const [stores] = useState(() => new Map<string, Store>());
   function editor(id: string) {
     let store = stores.get(id);
@@ -59,7 +60,7 @@ export function useWorkspace() {
     sessionStorage.setItem("amida:instance", id);
     select(id);
   }
-  return { cache, lastRun, store, instance, projects, files, choose };
+  return { cache, selectedInstance, lastRun, store, instance, projects, files, choose };
 }
 
 type Workspace = ReturnType<typeof useWorkspace>;
@@ -85,10 +86,10 @@ export function Explorer({ workspace, store, open }: Props) {
     }),
   }, cache);
   return <div className={s.fields}>
-    {!!projects.data?.length && <select aria-label="Project" value={instance}
+    {!workspace.selectedInstance && !!projects.data?.length && <select aria-label="Project" value={instance}
       onChange={e => choose(e.target.value)}>
       <option value="">Select project</option>
-      {projects.data.map(p => <option key={p.instanceId} value={p.instanceId}>{p.path}</option>)}
+      {projects.data.map(p => <option key={p.instanceId} value={p.instanceId}>Files · {p.path}</option>)}
     </select>}
     {instance && <button type="button" onClick={() => files.refetch()}>Refresh files</button>}
     {files.data?.map(({ path }) => <button type="button" key={path} onClick={() => load.mutate(path, { onSuccess: base => show(path, base) })}>{path}</button>)}

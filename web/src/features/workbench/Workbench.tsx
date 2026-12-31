@@ -55,7 +55,8 @@ function Editor({ tab, edit, draft, update }: {
 export function Workbench({ status, grid, settings }: {
   status: string; grid: boolean; settings: ReactNode;
 }) {
-  const workspace = useWorkspace();
+  const { project: context } = arguments[0] as { project?: { profile?: { instanceId: string } } };
+  const workspace = useWorkspace(context?.profile?.instanceId);
   const { store } = workspace;
   const { tabs: documents, files, update, create, visit, edit, remove } = useStore(store);
   const tabs = documents.map(tab => ({ ...tab, draft: isDirty(files[tab.file]) }));
