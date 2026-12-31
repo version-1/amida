@@ -20,7 +20,7 @@ func NewHumanCommand(client Client) *cobra.Command {
 		if err != nil {
 			return fmt.Errorf("invalid run ID")
 		}
-		path := "/api/v1/runs/" + runID.String() + "/human-requests"
+		path := "/api/v1/runs/" + runID.String() + "/approvals"
 		method, status := http.MethodGet, http.StatusOK
 		var body io.Reader
 		if len(args) == 2 {

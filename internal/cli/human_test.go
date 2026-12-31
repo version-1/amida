@@ -72,7 +72,7 @@ func TestHumanCommands(t *testing.T) {
 		t.Fatal(list)
 	}
 	rid := list[0].RequestId.String()
-	url := "/api/v1/runs/" + id + "/human-requests/" + rid
+	url := "/api/v1/runs/" + id + "/approvals/" + rid
 	for _, body := range []string{`{}`, `{"approved":null}`, `{"approved":"false"}`, `{"approved":true,"approved":false}`, `{"approved":false,"x":0}`, `{"approved":true}{}`} {
 		resp, err := client.Do(ctx, http.MethodPost, url, strings.NewReader(body))
 		check(err)
