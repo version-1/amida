@@ -1,0 +1,16 @@
+.content {
+  display: grid;
+  gap: 10px;
+  width: min(440px, 76vw);
+  margin-top: 10px;
+}
+.content select { width: 100%; min-width: 0; background: var(--elevated); }
+.list { display: grid; overflow: auto; max-height: 48vh; }
+.list button { justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.list small { display: block; margin-top: 4px; color: var(--secondary); }
+
+@media (min-width: 640px) {
+  dialog:has(> .content[data-notifications="true"]) {
+    margin: 44px 12px auto auto;
+  }
+}
