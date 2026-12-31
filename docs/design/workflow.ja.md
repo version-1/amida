@@ -1,5 +1,7 @@
 # Workflow
 
+[定義の構文と実行規則](definition.ja.md)
+
 Workflow は、名前、説明、実行設定と、必ず 1 つのルート [Graph](graph.ja.md) を持つ。ルート Graph の入力と出力がそのまま Workflow の公開インターフェースになる。
 
 例えば、記事作成のルート Graph が「テーマ」を受け取り「記事の Artifact 参照」を返すなら、Workflow の利用者にも同じ入出力を公開する。形式の変換が必要な場合は Graph 内に変換用の Node を置く。

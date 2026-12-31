@@ -29,7 +29,7 @@ Node の `on_failure` で、他の処理への影響を選択する。
 | Fail Fast | Graph 全体の処理を中断し、実行中の処理にキャンセルを要求する |
 | Continue | 失敗した Node の後続も含めて処理を継続する。失敗の記録は保持する |
 
-Continue と成功時専用の Edge を組み合わせた場合の優先順位は、実行規則の詳細設計で定める。
+Continue は失敗時もトリガーを省略した Edge を候補にする。[明示した `success`](definition.ja.md) は成功時だけ一致する。
 
 ## 復旧（Recovery）と Graph の成否
 
