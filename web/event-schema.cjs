@@ -6,5 +6,11 @@ module.exports = (spec) => {
       content["application/json"] = content["text/event-stream"];
     }
   }
+  // Zod string.max counts UTF-16 units. Match one scalar at a time so the
+  // generated validator counts astral characters once, as JSON Schema does.
+  const value = spec.components.schemas.HumanValue.properties.value;
+  const scalar = String.raw`(?:[^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])`;
+  value.pattern = String.raw`^(?=[\s\S]*${value.pattern})${scalar}{1,${value.maxLength}}(?![\s\S])`;
+  delete value.maxLength;
   return spec;
 };

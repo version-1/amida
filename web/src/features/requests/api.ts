@@ -36,7 +36,11 @@ const request = z.discriminatedUnion("kind", [
 ]);
 export type Pending = z.infer<typeof request>;
 export function validText(value: string, limit: number) {
-  return /\P{White_Space}/u.test(value) && Array.from(value).length <= limit;
+  return (
+    /\P{White_Space}/u.test(value) &&
+    !/\p{Surrogate}/u.test(value) &&
+    Array.from(value).length <= limit
+  );
 }
 function body(item: Pending, value: string) {
   switch (item.kind) {

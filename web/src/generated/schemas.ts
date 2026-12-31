@@ -457,9 +457,9 @@ export const respondHumanParams = zod.object({
   requestId: zod.string().uuid(),
 });
 
-export const respondHumanBodyValueMax = 1024;
-
-export const respondHumanBodyValueRegExp = new RegExp("\\S");
+export const respondHumanBodyValueRegExp = new RegExp(
+  "^(?=[\\s\\S]*[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])(?:[^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]){1,1024}(?![\\s\\S])",
+);
 
 export const respondHumanBody = zod
   .union([
@@ -470,7 +470,6 @@ export const respondHumanBody = zod
       value: zod
         .string()
         .min(1)
-        .max(respondHumanBodyValueMax)
         .regex(respondHumanBodyValueRegExp)
         .describe(
           "Must contain a non-whitespace character and fit input.maxLength Unicode code points. Preserved verbatim.",

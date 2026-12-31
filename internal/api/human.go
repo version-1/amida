@@ -1,12 +1,10 @@
 package api
 
 import (
-	"bytes"
-	"encoding/json"
+	json "encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/version-1/amida/internal/action"
@@ -54,41 +52,20 @@ func (s server) ListHumanRequests(w http.ResponseWriter, r *http.Request, id Run
 	writeJSON(w, http.StatusOK, list)
 }
 
-// Read exactly one field. Struct decoding would also accept
-// duplicate keys, case variants and null.
+// JSON v2 rejects duplicate names, invalid UTF-8 and unpaired surrogates.
+// A single map entry also rules out mixed answers and extra fields.
 func humanResponse(body io.Reader) (action.HumanResponse, error) {
-	var r action.HumanResponse
-	data, err := io.ReadAll(body)
-	if err != nil || !utf8.Valid(data) {
-		return r, workflow.ErrInvalid
+	var fields map[string]any
+	if err := json.UnmarshalRead(body, &fields); err != nil || len(fields) != 1 {
+		return action.HumanResponse{}, workflow.ErrInvalid
 	}
-	d := json.NewDecoder(bytes.NewReader(data))
-	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
-		return r, workflow.ErrInvalid
+	if approved, ok := fields["approved"].(bool); ok {
+		return action.HumanResponse{Approved: &approved}, nil
 	}
-	key, err := d.Token()
-	if err != nil {
-		return r, workflow.ErrInvalid
+	if value, ok := fields["value"].(string); ok {
+		return action.HumanResponse{Value: &value}, nil
 	}
-	switch key {
-	case "approved":
-		if d.Decode(&r.Approved) != nil || r.Approved == nil {
-			return r, workflow.ErrInvalid
-		}
-	case "value":
-		if d.Decode(&r.Value) != nil || r.Value == nil {
-			return r, workflow.ErrInvalid
-		}
-	default:
-		return r, workflow.ErrInvalid
-	}
-	if tok, err := d.Token(); err != nil || tok != json.Delim('}') {
-		return r, workflow.ErrInvalid
-	}
-	if _, err = d.Token(); err != io.EOF {
-		return r, workflow.ErrInvalid
-	}
-	return r, nil
+	return action.HumanResponse{}, workflow.ErrInvalid
 }
 
 func (s server) RespondHuman(w http.ResponseWriter, r *http.Request, id RunId, requestID uuid.UUID) {
