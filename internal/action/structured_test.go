@@ -19,6 +19,7 @@ import (
 
 func TestAgentContract(t *testing.T) {
 	for _, node := range []string{
+		`{"action":{"type":"agent","prompt":"p"},"output":{"$ref":"#/$defs/r","$defs":{"r":{"type":"string"}}}}`,
 		`{"action":{"type":"agent","prompt":"p","prompt_file":"p.md"},"output":{}}`,
 		`{"action":{"type":"agent"},"output":{}}`,
 		`{"action":{"type":"agent","prompt":"p"}}`,

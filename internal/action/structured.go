@@ -58,12 +58,15 @@ func CompileAgent(node json.RawMessage) (*AgentPlan, error) {
 	var doc map[string]any
 	d := json.NewDecoder(bytes.NewReader(n.Output))
 	d.UseNumber()
-	if d.Decode(&doc) != nil || doc == nil || doc["type"] != nil && doc["type"] != "object" {
+	if d.Decode(&doc) != nil || doc == nil {
 		return nil, workflow.ErrInvalid
 	}
 	validator, err := workflow.CompileSchema(doc)
 	if err != nil {
 		return nil, err
+	}
+	if !validator.AllowsObjectRoot() {
+		return nil, workflow.ErrInvalid
 	}
 	p := &AgentPlan{
 		prompt: n.Action.Prompt, schema: n.Output, validator: validator,
@@ -211,7 +214,7 @@ func (t *AgentTurn) Accept(ctx context.Context, event codex.Event) (AgentResult,
 		r.Failure = Execution
 	case "completed":
 		value, ok := decodeOutput([]byte(out.Text), t.plan.validator, t.secrets)
-		if !ok {
+		if _, object := value.(map[string]any); !ok || !object {
 			r.Failure = Validation
 			break
 		}

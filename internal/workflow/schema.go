@@ -37,3 +37,18 @@ func (s *Schema) Validate(value any) error {
 	}
 	return nil
 }
+
+// AllowsObjectRoot checks explicit type constraints along a resolved $ref
+// chain. Full validation still runs against the actual output.
+func (s *Schema) AllowsObjectRoot() bool {
+	var object jsonschema.Types
+	object.Add("object")
+	seen := map[*jsonschema.Schema]bool{}
+	for root := s.compiled; root != nil; root = root.Ref {
+		if seen[root] || root.Bool != nil && !*root.Bool || root.Types != nil && *root.Types != object {
+			return false
+		}
+		seen[root] = true
+	}
+	return true
+}
