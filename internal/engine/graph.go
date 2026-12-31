@@ -132,11 +132,11 @@ func (g *GraphRun) finish(graph Graph, id string, result Result, backoffExpired 
 			node := graph.Nodes[w.Run.NodeID]
 			if backoffExpired {
 				// No new invocation took place while the retry was queued.
-				c.Decision.State = g.State
-				c.Decision.State.Run.RetryAt = time.Time{}
-				c.Decision.fail(node, Timeout)
-				if !c.Decision.State.CancelRequested {
-					c.Decision.route(node)
+				c.State = g.State
+				c.State.Run.RetryAt = time.Time{}
+				c.fail(node, Timeout)
+				if !c.State.CancelRequested {
+					c.route(node)
 				}
 			} else {
 				c.Decision = Decide(node, g.State, result)
