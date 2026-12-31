@@ -1,0 +1,9 @@
+[
+  {"runId":"r1","eventId":0,"type":"log","version":1,"payload":{}},
+  {"runId":"r1","eventId":1.5,"type":"log","version":1,"payload":{}},
+  {"runId":"r1","eventId":9007199254740992,"type":"log","version":1,"payload":{}},
+  {"runId":"","eventId":42,"type":"log","version":1,"payload":{}},
+  {"runId":"r1","eventId":42,"version":1,"payload":{}},
+  {"runId":"r1","eventId":42,"type":"log","version":0,"payload":{}},
+  {"runId":"r1","eventId":42,"type":"log","version":1,"payload":null}
+]
