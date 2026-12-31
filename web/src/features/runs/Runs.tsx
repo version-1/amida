@@ -1,3 +1,4 @@
+import { Details } from "./Details";
 import { useEffect, useState } from "react";
 import Ajv from "ajv/dist/2020";
 import { parse } from "yaml";
@@ -346,11 +347,27 @@ export function Monitor({
           </ReactFlow>
         )}
       </div>
-      {selection && <p>Selected node · {selection}</p>}
+      {selection && (
+        <p>
+          Selected node · {selection}{" "}
+          <button type="button" onClick={() => select("")}>
+            Show all events
+          </button>
+        </p>
+      )}
+      {selection && !Object.hasOwn(nodes, selection) && (
+        <p>Select a Node Run below to inspect its attempts.</p>
+      )}
       <h2>Node progress</h2>
       {statuses.map(([name, status]) => (
         <div className={s.progress} key={name} data-status={status}>
-          <strong>{name}</strong>
+          <button
+            type="button"
+            aria-pressed={selection === name}
+            onClick={() => select(selection === name ? "" : name)}
+          >
+            {name}
+          </button>
           <span>{status}</span>
           <small>
             {run?.waitReasons?.[name] ??
@@ -358,6 +375,14 @@ export function Monitor({
           </small>
         </div>
       ))}
+      {run && (
+        <Details
+          key={selection}
+          id={id}
+          node={Object.hasOwn(nodes, selection) ? selection : ""}
+          position={run.eventPosition}
+        />
+      )}
     </section>
   );
 }
