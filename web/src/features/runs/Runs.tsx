@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Ajv from "ajv/dist/2020";
 import { parse } from "yaml";
 import { z } from "zod";
+import { Requests } from "../requests/Requests";
 import { Modal } from "../workbench/Commands";
 import { list as listFiles, read } from "../workflows/files";
 import { ReactFlow, Background } from "@xyflow/react";
@@ -9,6 +10,7 @@ import type { Draft } from "../workflows/definition";
 import {
   authenticate,
   cancel,
+  csrf,
   finished,
   follow,
   history,
@@ -324,6 +326,21 @@ export function Monitor({
         </button>
       )}
       {error && <p role="alert">{error}</p>}
+      {run &&
+        !done &&
+        (["waiting", "waiting_approval", "waiting_recovery"] as const).map(
+          (source) =>
+            statuses.some(([, status]) => status === source) && (
+              <Requests
+                key={id + source}
+                run={id}
+                project={run.workflow.projectId}
+                source={source}
+                csrf={csrf}
+                live={state === "Live"}
+              />
+            ),
+        )}
       <h2>Graph · Read only</h2>
       {!definition && <p>Saved graph unavailable on this device.</p>}
       <div className={s.graph}>
