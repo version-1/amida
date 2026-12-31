@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"syscall"
@@ -24,6 +25,9 @@ func TestBinaryRestart(t *testing.T) {
 	port := "0"
 	for _, signal := range []os.Signal{syscall.SIGTERM, os.Interrupt} {
 		port = serveOnce(t, binary, home, port, signal)
+		if _, err := os.Stat(filepath.Join(home, ".amida", "amida.db")); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
