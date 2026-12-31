@@ -100,7 +100,5 @@ func unavailable(w http.ResponseWriter) {
 }
 
 func (s server) StreamRunEvents(w http.ResponseWriter, r *http.Request, id RunId, _ StreamRunEventsParams) {
-	if RequireResource(s.run, id, w, r) {
-		unavailable(w)
-	}
+	s.streamEvents(w, r, id)
 }

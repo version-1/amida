@@ -288,6 +288,10 @@ export type StartRunBody = {
   input?: StartRunBodyInput;
 };
 
+export type GetRunLog200 = {
+  text: string;
+};
+
 export type GetProjectFileParams = {
   /**
    * Path relative to .amida under workflows/ or graphs/
@@ -1208,6 +1212,54 @@ export const cancelRun = async (
     status: res.status,
     headers: res.headers,
   } as cancelRunResponse;
+};
+
+/**
+ * Read the masked text of a log event in the authorized Run.
+ */
+export type getRunLogResponse200 = {
+  data: GetRunLog200;
+  status: 200;
+};
+
+export type getRunLogResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type getRunLogResponseSuccess = getRunLogResponse200 & {
+  headers: Headers;
+};
+export type getRunLogResponseError = getRunLogResponseDefault & {
+  headers: Headers;
+};
+
+export type getRunLogResponse =
+  | getRunLogResponseSuccess
+  | getRunLogResponseError;
+
+export const getGetRunLogUrl = (id: string, eventId: EventId) => {
+  return `/api/v1/logs/${id}/${eventId}`;
+};
+
+export const getRunLog = async (
+  id: string,
+  eventId: EventId,
+  options?: RequestInit,
+): Promise<getRunLogResponse> => {
+  const res = await fetch(getGetRunLogUrl(id, eventId), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRunLogResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getRunLogResponse;
 };
 
 export type listProjectFilesResponse200 = {

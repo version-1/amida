@@ -530,7 +530,9 @@ export const streamRunEventsHeader = zod.object({
     .max(streamRunEventsHeaderLastEventIDMax)
     .multipleOf(streamRunEventsHeaderLastEventIDMultipleOf)
     .optional()
-    .describe("Resume strictly after this position."),
+    .describe(
+      "Resume strictly after the snapshot position or last applied event ID. Defaults to zero.",
+    ),
 });
 
 export const streamRunEvents200ResponseRunIdRegExp = new RegExp(
@@ -558,7 +560,37 @@ export const streamRunEvents200Response = zod.object({
   payload: zod.record(zod.string(), zod.unknown()),
 });
 
+export const streamRunEvents409Response = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
 export const streamRunEventsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+/**
+ * Read the masked text of a log event in the authorized Run.
+ */
+export const getRunLogPathIdRegExp = new RegExp("^[A-Za-z0-9_-]+$");
+export const getRunLogPathEventIdMax = 9007199254740991;
+export const getRunLogPathEventIdMultipleOf = 1;
+
+export const getRunLogParams = zod.object({
+  id: zod.string().regex(getRunLogPathIdRegExp),
+  eventId: zod
+    .number()
+    .min(1)
+    .max(getRunLogPathEventIdMax)
+    .multipleOf(getRunLogPathEventIdMultipleOf),
+});
+
+export const getRunLog200Response = zod.object({
+  text: zod.string(),
+});
+
+export const getRunLogDefaultResponse = zod.object({
   code: zod.string().min(1),
   message: zod.string().min(1),
 });
