@@ -1,3 +1,5 @@
+import { fields as editorFields, selected } from "../editors/fields";
+import { analyze } from "../editors/validate";
 import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { runNotifications } from "../../api/events";
@@ -46,11 +48,17 @@ export function useWorkspace(selectedInstance?: string) {
       const target = editor(id);
       const { tabs, files, remove } = store.getState();
       const active = sessionStorage.getItem("amida:active:");
+      const migrated = new Map<string, string>();
       for (const tab of tabs) {
         if (tab.target) continue;
         const draft = files[tab.file];
-        const next = target.getState().create();
-        target.getState().update(next, draft);
+        let file = migrated.get(tab.file);
+        if (!file) {
+          file = target.getState().create();
+          target.getState().update(file, draft);
+          migrated.set(tab.file, file);
+        }
+        const next = target.getState().openTab(file, tab.title, tab.location);
         const { zoom, selection, x, y } = tab;
         target.getState().edit(next, { zoom, selection, x, y });
         if (tab.id === active) sessionStorage.setItem("amida:active:" + id, next);
@@ -108,7 +116,10 @@ export function Inspector({ workspace, store, open, tab }: Props & { tab: Docume
   const { files, update, openTab } = useStore(store);
   const draft = files[file];
   const { path, base } = draft;
-  const { workflow, children, graph, name, deadline } = inspect(draft, location);
+  const items = editorFields(draft);
+  const currentField = selected(items, location);
+  const { problems, links } = analyze(items, path, workspace.files.data);
+  const { workflow, children, graph, name, deadline } = inspect(draft, currentField ? [] : location);
   const queryKey = key(instance, path);
   const disk = useQuery({
     queryKey, queryFn: ({ signal }) => read(instance, path, signal),
@@ -128,6 +139,11 @@ export function Inspector({ workspace, store, open, tab }: Props & { tab: Docume
       for (const [field, value] of Object.entries(submitted.edits)) {
         if (edits[field] === value) delete edits[field];
         else if (!(field in edits)) {
+          const original = editorFields(submitted).find(item => item.key === field);
+          if (original) {
+            edits[field] = original.original;
+            continue;
+          }
           const location = JSON.parse(field);
           const name = location.pop();
           const view = inspect(submitted, location);
@@ -139,6 +155,7 @@ export function Inspector({ workspace, store, open, tab }: Props & { tab: Docume
     },
     onError: error => {
       if (error instanceof Conflict) void disk.refetch();
+      else void workspace.files.refetch();
     },
   }, cache);
   const { show, error, setError } = useOpenFile(store, open);
@@ -153,16 +170,19 @@ export function Inspector({ workspace, store, open, tab }: Props & { tab: Docume
       update(file, change(draft, field, e.target.value)) };
   }
   return <div className={s.fields}>
+    {currentField ? <h2>{currentField.label}</h2> : <>
     <h2>{workflow ? "Workflow" : "Graph"} settings</h2>
     {workflow && <label>Name<input {...input(name)} /></label>}
     <label>Timeout (ms)<input inputMode="numeric" placeholder="No timeout" {...input(deadline)} /></label>
+    </>}
     {!base.version ? <label>Workflow file<input placeholder="workflows/example.yaml" value={path} disabled={write.isPending}
       onChange={e => update(file, { ...draft, path: e.target.value })} /></label> : <code>{path}</code>}
     <div>
-      <button type="button" className={s.save} disabled={!instance || !dirty(draft) || write.isPending || !!conflict}
+      <button type="button" className={s.save} disabled={!!problems.length || !instance || !dirty(draft) || write.isPending || !!conflict}
         onClick={() => write.mutate(draft)}>Save</button>
       {base.version && <button type="button" onClick={() => disk.refetch()}>Check disk</button>}
     </div>
+    {!!problems.length && <strong>{problems.length} {problems.length === 1 ? "problem" : "problems"} · Open Problems to fix</strong>}
     {!instance && <p>Select a project in the sidebar to save.</p>}
     {write.error && <p role="alert">{write.error.message} Draft retained.</p>}
     {(disk.error || shared.error) && <p role="alert">Could not read file. Draft retained.</p>}
@@ -182,7 +202,15 @@ export function Inspector({ workspace, store, open, tab }: Props & { tab: Docume
       }}>Use disk version</button>
     </section>}
     {error && <p role="alert">{error}</p>}
-    {children.map(({ id, action: { inline, shared: reference } }, index) => inline ?
+    {!currentField && items.filter(item => JSON.stringify(item.graph) === JSON.stringify(graph)).map(item =>
+      <button key={item.key} type="button" onClick={() => open(openTab(file, item.label, item.location))}>
+        {item.label}
+      </button>)}
+    {links.filter(link => link.field === currentField).map(({ path }) =>
+      <button key={path} type="button" onClick={() => shared.mutate(path, { onSuccess: (base, path) => show(path, base) })}>
+        Open {path}
+      </button>)}
+    {!currentField && children.map(({ id, action: { inline, shared: reference } }, index) => inline ?
       <button type="button" key={id} onClick={() => {
         const child = [...graph, "nodes", index, "action", "inline"];
         try { inspect(draft, child); } catch { setError("Invalid child graph."); return; }
