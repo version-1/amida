@@ -17,6 +17,7 @@ import {
   type Snapshot,
 } from "./api";
 import s from "./Runs.module.css";
+import { Details } from "./Details";
 
 const graph = z.object({
   nodes: z.array(
@@ -357,7 +358,17 @@ export function Monitor({
           </ReactFlow>
         )}
       </div>
-      {selection && <p>Selected node · {selection}</p>}
+      {selection && (
+        <p>
+          Selected node · {selection}{" "}
+          <button type="button" onClick={() => select("")}>
+            Show all events
+          </button>
+        </p>
+      )}
+      {selection && !Object.hasOwn(nodes, selection) && (
+        <p>Select a Node Run below to inspect its attempts.</p>
+      )}
       <h2>Node progress</h2>
       {statuses.map(([name, status]) => (
         <div className={s.progress} key={name} data-status={status}
@@ -369,8 +380,24 @@ export function Monitor({
             {run?.waitReasons?.[name] ??
               (status === "waiting" ? "Waiting reason unavailable" : "")}
           </small>
+          <button
+            type="button"
+            aria-label={`Inspect ${name}`}
+            aria-pressed={selection === name}
+            onClick={() => select(selection === name ? "" : name)}
+          >
+            Inspect
+          </button>
         </div>
       ))}
+      {run && (
+        <Details
+          key={selection}
+          id={id}
+          node={Object.hasOwn(nodes, selection) ? selection : ""}
+          position={run.eventPosition}
+        />
+      )}
     </section>
   );
 }
