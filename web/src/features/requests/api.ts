@@ -57,9 +57,9 @@ const record = z.object({
   choices: z.array(z.string()),
   deadline: z.string(),
 });
-function path(run: string) {
+function path(run: string, recovery = false) {
   if (!/^[\w-]+$/.test(run)) throw Error("Invalid run");
-  return "/api/v1/runs/" + run + "/approvals";
+  return "/api/v1/runs/" + run + (recovery ? "/recoveries" : "/approvals");
 }
 async function read(url: string, signal: AbortSignal): Promise<unknown> {
   const r = await fetch(url, {
@@ -70,14 +70,24 @@ async function read(url: string, signal: AbortSignal): Promise<unknown> {
   if (!r.ok) throw Error("Requests unavailable");
   return r.json();
 }
-export async function list(run: string, project: string, signal: AbortSignal) {
-  const [human, records] = await Promise.all([
-    read(path(run), signal),
-    read(approvalPath, signal),
+export async function list(
+  run: string,
+  project: string,
+  sources: { approval: boolean; human: boolean; recovery: boolean },
+  signal: AbortSignal,
+) {
+  const [human, records, recoveries] = await Promise.all([
+    sources.human ? read(path(run), signal) : [],
+    sources.approval ? read(approvalPath, signal) : [],
+    sources.recovery ? read(path(run, true), signal) : [],
   ]);
   const items = request.array().parse(human);
-  if (items.some((i) => i.kind === "approval"))
-    throw Error("Invalid approval source");
+  if (items.some((i) => i.kind && i.kind !== "human"))
+    throw Error("Invalid human request source");
+  for (const item of request.array().parse(recoveries)) {
+    if (item.kind !== "recovery") throw Error("Invalid recovery source");
+    items.push(item);
+  }
   for (const r of record.array().parse(records)) {
     if (
       r.runId !== run ||
@@ -105,7 +115,9 @@ export async function respond(
   csrf: string,
 ) {
   const r = await fetch(
-    (item.kind === "approval" ? approvalPath : path(run)) +
+    (item.kind === "approval"
+      ? approvalPath
+      : path(run, item.kind === "recovery")) +
       "/" +
       item.requestId,
     {

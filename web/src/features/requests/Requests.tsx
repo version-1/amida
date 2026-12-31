@@ -7,6 +7,9 @@ type Props = {
   csrf: string;
   live: boolean;
   position: number;
+  approval: boolean;
+  human: boolean;
+  recovery: boolean;
 };
 function title(i: Pending) {
   return i.kind === "approval"
@@ -18,7 +21,16 @@ function title(i: Pending) {
 function expired(i: Pending) {
   return !!i.deadline && Date.parse(i.deadline) <= Date.now();
 }
-export function Requests({ run, project, csrf, live, position }: Props) {
+export function Requests({
+  run,
+  project,
+  csrf,
+  live,
+  position,
+  approval,
+  human,
+  recovery,
+}: Props) {
   const [items, setItems] = useState<Pending[]>([]);
   const [selected, select] = useState<Pending>();
   const [fresh, verify] = useState(false);
@@ -37,6 +49,7 @@ export function Requests({ run, project, csrf, live, position }: Props) {
         const next = await list(
           run,
           project,
+          { approval, human, recovery },
           AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
         );
         if (controller.signal.aborted) return;
@@ -54,7 +67,7 @@ export function Requests({ run, project, csrf, live, position }: Props) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [run, project, position, live, busy]);
+  }, [run, project, position, live, busy, approval, human, recovery]);
   useEffect(() => {
     const times = items.flatMap((i) =>
       i.deadline ? [Date.parse(i.deadline)] : [],

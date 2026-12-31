@@ -1,3 +1,4 @@
+import { Requests } from "../requests/Requests";
 import { useEffect, useState } from "react";
 import Ajv from "ajv/dist/2020";
 import { parse } from "yaml";
@@ -9,6 +10,7 @@ import type { Draft } from "../workflows/definition";
 import {
   authenticate,
   cancel,
+  csrf,
   finished,
   follow,
   history,
@@ -347,6 +349,25 @@ export function Monitor({
         )}
       </div>
       {selection && <p>Selected node · {selection}</p>}
+      {run &&
+        !done &&
+        statuses.some(([, status]) => status.startsWith("waiting")) && (
+          <Requests
+            key={id}
+            run={id}
+            project={run.workflow.projectId}
+            approval={statuses.some(
+              ([, status]) => status === "waiting_approval",
+            )}
+            human={statuses.some(([, status]) => status === "waiting")}
+            recovery={statuses.some(
+              ([, status]) => status === "waiting_recovery",
+            )}
+            csrf={csrf}
+            live={state === "Live"}
+            position={run.eventPosition}
+          />
+        )}
       <h2>Node progress</h2>
       {statuses.map(([name, status]) => (
         <div className={s.progress} key={name} data-status={status}>

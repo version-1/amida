@@ -25,7 +25,14 @@ async function open(
     runId: "r1",
     workflow: { projectId: "demo", workflowId: "flow", version: 1 },
     status: "running",
-    nodes: { review: "waiting" },
+    nodes: {
+      review:
+        item === approval
+          ? "waiting_approval"
+          : "kind" in item && item.kind === "recovery"
+            ? "waiting_recovery"
+            : "waiting",
+    },
     eventPosition: 1,
   };
   await page.addInitScript(() => {
@@ -83,17 +90,19 @@ async function open(
                   ]
                 : [],
           });
-    if (path.endsWith("/approvals"))
+    if (path.endsWith("/approvals") || path.endsWith("/recoveries"))
       return r.fulfill({
         json: state.pending && item !== approval ? [item] : [],
       });
-    if (path.endsWith("/approvals/" + item.requestId)) {
+    if (path.endsWith("/" + item.requestId)) {
       expect(r.request().headers()["x-csrf-token"]).toBe("csrf");
       state.posts.push(r.request().postDataJSON());
       state.pending = false;
       expect(path).toBe(
         (item === approval ? "/api/v1" : "/api/v1/runs/r1") +
-          "/approvals/" +
+          ("kind" in item && item.kind === "recovery"
+            ? "/recoveries/"
+            : "/approvals/") +
           item.requestId,
       );
       return typeof status === "number"

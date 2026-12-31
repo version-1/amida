@@ -26,7 +26,7 @@ const snapshot = getRun200Response.extend({
 export type Snapshot = z.infer<typeof snapshot>;
 export const finished = (s: string) =>
   ["failed", "succeeded", "cancelled", "canceled"].includes(s);
-let csrf = "";
+export let csrf = "";
 export async function authenticate(token: string) {
   const r = await createSession({
     headers: { Authorization: "Bearer " + token },
