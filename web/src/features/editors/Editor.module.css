@@ -1,0 +1,5 @@
+.editor { display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; background: var(--surface); }
+.editor textarea { flex: 1; resize: none; border: 1px solid var(--border); padding: 14px; color: inherit; background: var(--background); font: var(--mono); line-height: 1.6; }
+.editor textarea[aria-invalid=true] { border-color: var(--amber); }
+.problems { display: grid; overflow: auto; }
+.problems button { color: var(--amber); text-align: left; white-space: normal; overflow-wrap: anywhere; justify-content: flex-start; }

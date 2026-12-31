@@ -1,3 +1,5 @@
+import { asset, fields } from "../editors/fields";
+import { analyze } from "../editors/validate";
 import { parseDocument, stringify, isSeq } from "yaml";
 import { z } from "zod";
 
@@ -22,13 +24,15 @@ const nodes = z.array(z.object({
 const timeout = z.string().regex(/^[1-9]\d*$/).refine(value => Number.isSafeInteger(Number(value)));
 
 export function inspect(draft: Draft, location: Location) {
-  const doc = parseDocument(draft.base.content);
+  if (!location.length) fields(draft);
+  const related = draft.base.version && asset(draft.path);
+  const doc = parseDocument(related ? "{}" : draft.base.content);
   if (doc.errors.length) throw doc.errors[0];
   const workflow = doc.has("root") && !location.length;
   const graph = workflow ? ["root"] : location;
   const sequence = doc.getIn([...graph, "nodes"], true);
-  if (!isSeq(sequence)) throw Error("Expected graph nodes.");
-  const children = nodes.parse(sequence.toJSON());
+  if (!related && !isSeq(sequence)) throw Error("Expected graph nodes.");
+  const children = isSeq(sequence) ? nodes.parse(sequence.toJSON()) : [];
   function field(name: string) {
     const key = JSON.stringify([...location, name]);
     const original = String(doc.getIn([...location, name]) ?? "");
@@ -45,13 +49,18 @@ export function change(draft: Draft, field: { key: string; original: string }, v
 }
 
 export function serialize(draft: Draft) {
+  const items = fields(draft);
+  const first = analyze(items, draft.path).problems[0];
+  if (first) throw Error(first.field.label + " · " + first.message);
+  if (draft.base.version && asset(draft.path)) return items[0].value;
   const doc = parseDocument(draft.base.content);
   if (doc.errors.length) throw doc.errors[0];
   for (const [key, value] of Object.entries(draft.edits)) {
     const path = JSON.parse(key) as Location;
     const field = path.at(-1);
     if (field === "name" && !value.trim()) throw Error("Enter a workflow name.");
-    if (!value) doc.deleteIn(path);
+    if (field === "input" || field === "output" || field === "publish") doc.setIn(path, JSON.parse(value));
+    else if (!value) doc.deleteIn(path);
     else if (field === "timeout_ms") {
       if (!timeout.safeParse(value).success) throw Error("Timeout must be a positive integer in milliseconds.");
       doc.setIn(path, Number(value));

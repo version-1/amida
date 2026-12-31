@@ -1,3 +1,5 @@
+import { fields } from "../editors/fields";
+import { analyze } from "../editors/validate";
 import * as client from "../../generated/client";
 import { z } from "zod";
 import { serialize, type Draft } from "./definition";
@@ -37,18 +39,35 @@ export async function recent() {
 }
 
 export async function list(instance: string) {
-  return entries.parse(await request("listProjectFiles", instance))
-    .filter(entry => entry.kind === "workflow" || entry.kind === "graph");
+  return entries.parse(await request("listProjectFiles", instance));
 }
 
 export async function read(instance: string, path: string, signal?: AbortSignal) {
   return snapshot.parse(await request("getProjectFile", instance, { path }, { signal }));
 }
 
+async function checkReferences(instance: string, draft: Draft) {
+  const seen = new Set([draft.path]);
+  async function visit(current: Draft) {
+    const { problems, links } = analyze(fields(current), current.path);
+    if (problems.length) throw Error(current.path + " · " + problems[0].message);
+    for (const link of links) {
+      if (seen.has(link.path)) continue;
+      seen.add(link.path);
+      const base = await read(instance, link.path).catch(() => {
+        throw Error("Cannot read reference: " + link.path);
+      });
+      await visit({ path: link.path, base, edits: {} });
+    }
+  }
+  await visit(draft);
+}
+
 export async function save(instance: string, draft: Draft) {
   const { path, base: { version } } = draft;
   const content = serialize(draft);
   if (!version && !/^workflows\/[\w-]+\.ya?ml$/.test(path)) throw Error("Choose a workflow filename.");
+  await checkReferences(instance, draft);
   const data = version
     ? await request("updateProjectFile", instance, { content, version }, { path })
     : await request("createProjectFile", instance, { content }, { path });

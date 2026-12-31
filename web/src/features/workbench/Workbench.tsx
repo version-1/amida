@@ -1,3 +1,6 @@
+import { Problems, TextEditor } from "../editors/Editor";
+import { fields as editorFields, selected } from "../editors/fields";
+import { analyze, type Problem } from "../editors/validate";
 import { Navigation, RunNotice } from "../navigation/Navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -75,6 +78,11 @@ export function Workbench({ status: daemon, grid, settings, project }: {
     if (pathname !== "/Local") navigate("/" + (saved ?? ""), { replace: true });
   }, [position, pathname, navigate]);
   const active = tabs.find(tab => pathname === "/" + tab.id);
+  const [jump, setJump] = useState<Problem>();
+  const draft = active && !active.target ? files[active.file] : undefined;
+  const fields = draft ? editorFields(draft) : [];
+  const field = active && selected(fields, active.location);
+  const problems = analyze(fields, draft?.path ?? "", workspace.files.data).problems;
   const [special, setSpecial] = useState<string[]>([]);
   const [modal, showModal] = useState<"commands" | "Global search" | "Notifications" | DocumentTab>();
   function setModal(next?: "commands" | "Global search" | "Notifications" | DocumentTab) {
@@ -187,7 +195,9 @@ export function Workbench({ status: daemon, grid, settings, project }: {
           })}
         </div>
         <main className={grid ? s.grid : ""}>
-          {active ? <Editor key={active.id} tab={active} edit={edit} draft={files[active.file]} update={update} /> :
+          {active && draft && field ? <TextEditor key={active.id} field={field} jump={jump} problems={problems}
+            update={value => update(active.file, change(draft, field, value))} /> :
+          active ? <Editor key={active.id} tab={active} edit={edit} draft={files[active.file]} update={update} /> :
             pathname === "/Settings" ? settings :
             pathname === "/Shortcuts" ? <div><h1>Keyboard shortcuts</h1><Commands commands={commands} execute={execute} /></div> :
             pathname === "/Local" ? project?.panel :
@@ -204,7 +214,11 @@ export function Workbench({ status: daemon, grid, settings, project }: {
         {pane("Panel", <>
           <div className={s.row}>{["Logs", "Output", "Problems"].map(name =>
             <button type="button" key={name} aria-pressed={name === channel} onClick={() => setChannel(name)}>{name}</button>)}</div>
-          <p>{channel === "Logs" ? "Connection · " + status : "No " + channel.toLowerCase()}</p>
+          {channel === "Problems" ? <Problems problems={problems} go={problem => {
+            if (!active) return;
+            setJump(problem);
+            open(store.getState().openTab(active.file, problem.field.label, problem.field.location));
+          }} /> : <p>{channel === "Logs" ? "Connection · " + status : "No output"}</p>}
           {channel === "Logs" && workspace.lastRun && <p>{workspace.lastRun}</p>}
         </>)}
       </div>
