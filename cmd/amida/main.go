@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
+	"github.com/version-1/amida/internal/cli"
 	"github.com/version-1/amida/internal/daemon"
 	"github.com/version-1/amida/internal/project"
 	"github.com/version-1/amida/internal/store"
@@ -68,7 +69,8 @@ func run() error {
 			return daemon.Run(cmd.Context(), port, assets, cmd.OutOrStdout(), config)
 		},
 	}
-	cmd.Flags().Uint16Var(&port, "port", 8080, "loopback port (0 selects a free port)")
+	cli.AddCommands(cmd, &port)
+	cmd.PersistentFlags().Uint16Var(&port, "port", 8080, "loopback port (0 selects a free port)")
 	cmd.Flags().StringVar(&instanceDir, "instance", "", "registered instance directory for API access")
 	cmd.Flags().BoolVar(&manageProjects, "manage-projects", false, "allow listing, creating and registering projects only")
 	cmd.MarkFlagsMutuallyExclusive("instance", "manage-projects")

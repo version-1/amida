@@ -22,6 +22,10 @@ type Client struct {
 }
 
 func (c Client) Do(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
+	return c.send(ctx, method, path, body, "")
+}
+
+func (c Client) send(ctx context.Context, method, path string, body io.Reader, cursor string) (*http.Response, error) {
 	u, err := url.ParseRequestURI(path)
 	if err != nil || u.IsAbs() || u.Host != "" || c.Port == 0 || c.Token == "" {
 		return nil, errors.New("invalid local API request")
@@ -33,6 +37,10 @@ func (c Client) Do(ctx context.Context, method, path string, body io.Reader) (*h
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
+	if cursor != "" {
+		req.Header.Set("Last-Event-ID", cursor)
+		req.Header.Set("Accept", "text/event-stream")
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
