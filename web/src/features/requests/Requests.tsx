@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { list, respond, type Pending, type Source } from "./api";
+import { attemptLog, list, respond, type Pending, type Source } from "./api";
 import s from "./Requests.module.css";
 type Props = {
   run: string;
@@ -82,7 +82,11 @@ export function Requests({ run, project, csrf, live, source }: Props) {
     report("");
     try {
       const status = await respond(run, current, value, csrf);
-      const accepted = status === (current.kind === "approval" ? 202 : 204);
+      const accepted =
+        status ===
+        (current.kind === "approval" || current.kind === "recovery"
+          ? 202
+          : 204);
       if (accepted || status === 409 || status === 410) {
         retired.current.add(current.requestId);
         setItems((old) => old.filter((i) => i.requestId !== current.requestId));
@@ -174,6 +178,21 @@ function Dialog({
   const focus = useRef(restore);
   const [value, setValue] = useState("");
   const [confirmed, confirm] = useState(false);
+  const [log, setLog] = useState("Loading…");
+  useEffect(() => {
+    if (item.kind !== "recovery") return;
+    const controller = new AbortController();
+    attemptLog(
+      run,
+      item.requestId,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+    )
+      .catch(() => "")
+      .then((text) => {
+        if (!controller.signal.aborted) setLog(text || "Unavailable");
+      });
+    return () => controller.abort();
+  }, [run, item.kind, item.requestId]);
   const stopped = item.kind === "recovery" && item.stopped;
   useEffect(() => {
     if (!enabled || !stopped) confirm(false);
@@ -209,7 +228,7 @@ function Dialog({
       </small>
       {"threadId" in item && (
         <small>
-          Thread {item.threadId} · Turn {item.turnId}
+          Thread {item.threadId} · Turn {item.turnId || "Unknown"}
         </small>
       )}
       {item.deadline && (
@@ -219,7 +238,7 @@ function Dialog({
       {item.kind === "recovery" && (
         <>
           <h3>Log</h3>
-          <pre>{item.log || "Unavailable"}</pre>
+          <pre>{log}</pre>
           <h3>Workspace diff</h3>
           <pre>{item.diff || "No changes reported"}</pre>
           <h3>Thread history</h3>

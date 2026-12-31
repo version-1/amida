@@ -16,7 +16,7 @@ const recovery = {
 };
 async function open(
   page: Page,
-  item: typeof human,
+  item: typeof human | (typeof recovery & { stopped: boolean }),
   status: number | (() => Promise<number>) = 204,
 ) {
   const deadline = new Date(Date.now() + 60000).toISOString();
@@ -91,9 +91,42 @@ async function open(
                   ]
                 : [],
           });
-    if (item === human && path.endsWith("/recoveries"))
-      return r.fulfill({ status: 404 });
-    if (path.endsWith("/approvals") || path.endsWith("/recoveries"))
+    const attempts = "/api/v1/runs/r1/history/attempts";
+    if (path === attempts) {
+      if (item === human) return r.fulfill({ status: 404 });
+      return r.fulfill({
+        json: [
+          {
+            attemptId: item.requestId,
+            nodeRunId: item.nodeId,
+            status: "waiting_recovery",
+          },
+        ],
+      });
+    }
+    if ("stopped" in item && r.request().method() === "GET") {
+      if (path === attempts + "/" + item.requestId + "/log" && !item.log)
+        return r.abort();
+      if (path === attempts + "/" + item.requestId + "/log")
+        return r.fulfill({
+          body: JSON.stringify({ message: item.log }),
+          contentType: "application/x-ndjson",
+        });
+      if (path === "/api/v1/runs/r1/recovery/" + item.requestId)
+        return state.pending
+          ? r.fulfill({
+              json: {
+                attemptId: item.requestId,
+                threadId: item.threadId,
+                turnId: item.turnId,
+                history: [item.history],
+                diff: item.diff,
+                stopped: item.stopped,
+              },
+            })
+          : r.fulfill({ status: 404 });
+    }
+    if (path.endsWith("/approvals"))
       return r.fulfill({
         json: state.pending && item !== approval ? [item] : [],
       });
@@ -104,7 +137,7 @@ async function open(
       expect(path).toBe(
         (item === approval ? "/api/v1" : "/api/v1/runs/r1") +
           ("kind" in item && item.kind === "recovery"
-            ? "/recoveries/"
+            ? "/recovery/"
             : "/approvals/") +
           item.requestId,
       );
@@ -224,10 +257,36 @@ for (const reason of ["remote", "deadline"]) {
     expect(state.posts).toEqual([]);
   });
 }
+test("unavailable log does not block recovery", async ({ page }) => {
+  const { dialog, state } = await open(
+    page,
+    { ...recovery, log: "", stopped: false },
+    202,
+  );
+  await expect(dialog.getByText("Unavailable", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Fail" }).click();
+  await expect(dialog).toBeHidden();
+  expect(state.posts).toEqual([{ decision: "fail" }]);
+});
+test("unknown turn cannot retry and a stale history entry cannot reopen it", async ({
+  page,
+}) => {
+  const { state, dialog, trigger } = await open(
+    page,
+    { ...recovery, turnId: "", stopped: true },
+    202,
+  );
+  await expect(dialog.getByRole("button", { name: "Retry" })).toBeDisabled();
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  state.pending = false;
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toHaveCount(0);
+  expect(state.posts).toEqual([]);
+});
 for (const action of ["Retry", "Fail", "Cancel"]) {
   test("recovery " + action, async ({ page }) => {
     const item = { ...recovery, stopped: false };
-    const { state, dialog, resume } = await open(page, item);
+    const { state, dialog, resume } = await open(page, item, 202);
     for (const text of [item.log, item.diff, item.history])
       await expect(dialog).toContainText(text);
     const retry = dialog.getByRole("button", { name: "Retry" });
@@ -240,7 +299,7 @@ for (const action of ["Retry", "Fail", "Cancel"]) {
     }
     await dialog.getByRole("button", { name: action }).click();
     await expect(dialog).toBeHidden();
-    expect(state.posts).toEqual([{ action: action.toLowerCase() }]);
+    expect(state.posts).toEqual([{ decision: action.toLowerCase() }]);
     if (action === "Retry") await resume();
   });
 }

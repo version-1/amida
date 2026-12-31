@@ -17,7 +17,7 @@ const request = z.discriminatedUnion("kind", [
   }),
   turn.extend({
     kind: z.literal("recovery"),
-    log: z.string(),
+    turnId: z.string(),
     diff: z.string(),
     history: z.string().optional(),
     stopped: z.boolean().default(false),
@@ -35,7 +35,7 @@ function body(item: Pending, value: string) {
         value === "fail" ||
         (value === "retry" && item.stopped)
       )
-        return { action: value };
+        return { decision: value };
       break;
     default:
       if (value === "true" || value === "false")
@@ -57,18 +57,77 @@ const record = z.object({
   choices: z.array(z.string()),
   deadline: z.string(),
 });
-function path(run: string, recovery = false) {
+function path(run: string) {
   if (!/^[\w-]+$/.test(run)) throw Error("Invalid run");
-  return "/api/v1/runs/" + run + (recovery ? "/recoveries" : "/approvals");
+  return `/api/v1/runs/${run}`;
 }
-async function read(url: string, signal: AbortSignal): Promise<unknown> {
-  const r = await fetch(url, {
+function get(url: string, signal: AbortSignal) {
+  return fetch(url, {
     signal,
     cache: "no-store",
     redirect: "error",
   });
+}
+async function read(url: string, signal: AbortSignal): Promise<unknown> {
+  const r = await get(url, signal);
   if (!r.ok) throw Error("Requests unavailable");
   return r.json();
+}
+const attempts = z.array(
+  z.object({
+    attemptId: z.string().uuid(),
+    nodeRunId: z.string().min(1),
+    status: z.string(),
+  }),
+);
+const evidence = z.object({
+  attemptId: z.string().uuid(),
+  threadId: z.string().min(1),
+  turnId: z.string(),
+  stopped: z.boolean(),
+  diff: z.string(),
+  history: z.array(z.string()),
+  decision: z.string().optional(),
+});
+async function recoveries(run: string, signal: AbortSignal) {
+  const root = path(run);
+  const history = `${root}/history/attempts`;
+  const rows = attempts.parse(await read(history, signal));
+  const pending = rows.filter((a) => a.status === "waiting_recovery");
+  const items = await Promise.all(
+    pending.map(async ({ attemptId, nodeRunId }) => {
+      const response = await get(`${root}/recovery/${attemptId}`, signal);
+      // A decision may already be recorded while history still shows a wait.
+      if (response.status === 404) return;
+      if (!response.ok) throw Error("Recovery unavailable");
+      const data = evidence.parse(await response.json());
+      if (data.attemptId !== attemptId)
+        throw Error("Unexpected recovery attempt");
+      if (data.decision) return;
+      return request.parse({
+        kind: "recovery",
+        requestId: attemptId,
+        nodeId: nodeRunId,
+        prompt:
+          "The outcome of the previous turn is unknown. Retrying may repeat external changes.",
+        threadId: data.threadId,
+        turnId: data.turnId,
+        stopped: data.stopped && !!data.turnId,
+        diff: data.diff,
+        history: data.history.join("\n"),
+      });
+    }),
+  );
+  return items.filter((i) => i !== undefined);
+}
+export async function attemptLog(
+  run: string,
+  attempt: string,
+  signal: AbortSignal,
+) {
+  const id = base.shape.requestId.parse(attempt);
+  const log = await get(`${path(run)}/history/attempts/${id}/log`, signal);
+  return log.ok ? log.text() : "";
 }
 export type Source = "waiting" | "waiting_approval" | "waiting_recovery";
 export async function list(
@@ -78,11 +137,12 @@ export async function list(
   signal: AbortSignal,
 ) {
   const items: Pending[] = [];
-  if (source !== "waiting_approval") {
-    const recovery = source === "waiting_recovery";
-    const data = await read(path(run, recovery), signal);
+  if (source === "waiting_recovery")
+    items.push(...(await recoveries(run, signal)));
+  else if (source === "waiting") {
+    const data = await read(path(run) + "/approvals", signal);
     for (const item of request.array().parse(data)) {
-      if ((item.kind ?? "human") !== (recovery ? "recovery" : "human"))
+      if ((item.kind ?? "human") !== "human")
         throw Error("Unexpected request type");
       items.push(item);
     }
@@ -116,7 +176,7 @@ export async function respond(
   const r = await fetch(
     (item.kind === "approval"
       ? approvalPath
-      : path(run, item.kind === "recovery")) +
+      : path(run) + (item.kind === "recovery" ? "/recovery" : "/approvals")) +
       "/" +
       item.requestId,
     {
