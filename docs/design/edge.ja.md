@@ -8,7 +8,8 @@ Edge は Node 間の実行順序を制御する。データの取得元は受け
 
 | trigger | 対象 |
 | --- | --- |
-| `success`（既定） | 成功 |
+| [省略](definition.ja.md) | 成功、または Continue での失敗 |
+| `success` | 成功 |
 | `failure` | 失敗 |
 | `always` | 成功と失敗の両方 |
 
