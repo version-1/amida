@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,6 +27,9 @@ type Dispatch struct {
 	Workspace string
 	Resume    *store.WaitState
 }
+
+// Monitor follows an invocation confirmed to still be running.
+type Monitor func() Response
 
 type Response struct {
 	AfterCommit func(context.Context) error
@@ -57,7 +61,7 @@ type Scheduler struct {
 	Execute       func(context.Context, Dispatch) Response
 	// Reconcile looks up a saved invocation without starting it. A nil response
 	// leaves the slot reserved until a matching notification arrives.
-	Reconcile func(context.Context, store.Attempt) *Response
+	Reconcile func(context.Context, Dispatch) (*Response, Monitor)
 }
 
 func InitialState(g *GraphRun) (store.RunState, error) {
@@ -101,6 +105,8 @@ func (s Scheduler) Run(ctx context.Context, changes <-chan Notification) error {
 		}()
 	}
 	ctx, stop := context.WithCancel(ctx)
+	var group sync.WaitGroup
+	defer group.Wait()
 	defer stop()
 	workers := map[string]context.CancelFunc{}
 	done := make(chan Notification)
@@ -195,11 +201,16 @@ loop:
 		if note.AttemptID == "" && s.Reconcile != nil {
 			for _, f := range frames {
 				c.active = f
-				note = f.recover(ctx, &c, workers, checked)
-				if note.AttemptID != "" {
+				var checkedAttempt bool
+				note, checkedAttempt = f.recover(ctx, &c, workers, checked, done, &group)
+				// Reconciliation may block. Recompute budgets and cancel expired
+				// monitors before admitting any new dispatch.
+				if checkedAttempt {
 					continue loop
 				}
 			}
+			// From here on all invocations belong to this scheduler.
+			s.Reconcile = nil
 		}
 		if note.AttemptID != "" {
 			if note.AfterCommit != nil {
@@ -245,25 +256,14 @@ loop:
 					if job.Node.Child != nil || job.Node.Human != nil {
 						continue loop
 					}
-					child, cancel := c.workerContext(ctx, w.Run.ID)
+					child, cancel := c.invocationContext(ctx, job, done)
 					workers[job.ID] = cancel
-					child = codex.WithApprovalWait(child, func(delta int) {
-						select {
-						case done <- Notification{RunID: job.Work.Run.ID, AttemptID: job.ID, approvalDelta: delta}:
-						case <-child.Done():
+					watch(ctx, &group, done, job, func() Response {
+						if child.Err() != nil {
+							return Response{}
 						}
+						return s.Execute(child, job)
 					})
-
-					go func() {
-						var response Response
-						if child.Err() == nil {
-							response = s.Execute(child, job)
-						}
-						select {
-						case done <- Notification{RunID: job.Work.Run.ID, AttemptID: job.ID, Response: response}:
-						case <-ctx.Done():
-						}
-					}()
 					continue loop
 				}
 			}
@@ -289,6 +289,26 @@ loop:
 			}
 		}
 	}
+}
+
+func (c *checkpoint) invocationContext(ctx context.Context, job Dispatch, done chan<- Notification) (context.Context, context.CancelFunc) {
+	child, cancel := c.workerContext(ctx, job.Work.Run.ID)
+	return codex.WithApprovalWait(child, func(delta int) {
+		select {
+		case done <- Notification{RunID: job.Work.Run.ID, AttemptID: job.ID, approvalDelta: delta}:
+		case <-child.Done():
+		}
+	}), cancel
+}
+
+func watch(ctx context.Context, group *sync.WaitGroup, done chan<- Notification, job Dispatch, monitor Monitor) {
+	group.Go(func() {
+		response := monitor()
+		select {
+		case done <- Notification{RunID: job.Work.Run.ID, AttemptID: job.ID, Response: response}:
+		case <-ctx.Done():
+		}
+	})
 }
 
 func (c *checkpoint) reconcile(frames []*frame, workers map[string]context.CancelFunc) int {

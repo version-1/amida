@@ -29,7 +29,7 @@ func Register(router chi.Router, access *Access, run OwnsResource, service proje
 func RegisterWithCodex(router chi.Router, access *Access, run OwnsResource, service project.Service, ctx context.Context, app *codex.Supervisor) func() {
 	jobs := newRuns()
 	if service.Store != nil && access.instance != uuid.Nil {
-		jobs.restoreDecisions(service, access.instance, app)
+		jobs.restoreRuns(service, access.instance, app)
 	}
 	allowed := func(r *http.Request, id uuid.UUID) bool {
 		if id == uuid.Nil {

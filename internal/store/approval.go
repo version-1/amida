@@ -74,3 +74,11 @@ func (s *Store) Approvals(ctx context.Context, instance uuid.UUID) ([]Approval, 
 	}
 	return out, rows.Err()
 }
+
+// DisconnectRunApprovals retires request IDs belonging to the previous process
+// before a restored turn can bind new requests.
+func (s *Store) DisconnectRunApprovals(ctx context.Context, key RunKey) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE codex_request_approvals SET status='disconnected'
+ WHERE instance_id=? AND json_extract(details,'$.runId')=? AND status IN ('waiting_approval','recorded')`, key.InstanceID, key.RunID.String())
+	return err
+}

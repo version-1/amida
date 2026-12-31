@@ -13,7 +13,7 @@ import (
 type execution struct {
 	interrupt func()
 	scheduler *engine.Scheduler
-	cancel    context.CancelFunc
+	cancel    context.CancelCauseFunc
 	done      chan struct{}
 	err       error
 }
@@ -25,13 +25,15 @@ type runs struct {
 
 func newRuns() *runs { return &runs{active: make(map[store.RunKey]*execution)} }
 
+var errShutdown = errors.New("daemon shutdown")
+
 func (r *runs) close() {
 	r.mu.Lock()
 	jobs := r.active
 	r.active = nil
 	r.mu.Unlock()
 	for _, job := range jobs {
-		job.cancel()
+		job.cancel(errShutdown)
 	}
 	for _, job := range jobs {
 		<-job.done
@@ -81,7 +83,7 @@ func (r *runs) launch(ctx context.Context, db runStore, s engine.Scheduler, def 
 
 func (r *runs) start(db runStore, s engine.Scheduler) {
 	s.Inbox = engine.NewHumanInbox()
-	background, cancel := context.WithCancel(context.Background())
+	background, cancel := context.WithCancelCause(context.Background())
 	job := &execution{scheduler: &s, cancel: cancel, done: make(chan struct{})}
 	if hasAgent(db.plan.Graph) {
 		request := make(chan struct{})
@@ -92,23 +94,13 @@ func (r *runs) start(db runStore, s engine.Scheduler) {
 	r.active[s.Key] = job
 	s.Store = db
 	go func() {
-		defer cancel()
-		if err := s.Run(background, nil); err != nil {
+		defer cancel(nil)
+		if err := s.Run(background, nil); err != nil && context.Cause(background) != errShutdown {
 			status := "failed"
 			if errors.Is(err, context.Canceled) {
 				status = "cancelled"
 			}
-			r.mu.Lock()
-			shutdown := r.active == nil
-			r.mu.Unlock()
-			preserve := false
-			if shutdown && errors.Is(err, context.Canceled) {
-				snap, readErr := db.ReadRun(context.Background(), s.Key)
-				preserve = readErr != nil || pendingDecision(snap)
-			}
-			if !preserve {
-				job.err = terminate(db.Store, s.Key, status)
-			}
+			job.err = terminate(db.Store, s.Key, status)
 		}
 		r.mu.Lock()
 		delete(r.active, s.Key)
@@ -183,7 +175,7 @@ func (r *runs) cancel(ctx context.Context, key store.RunKey) error {
 	if job.interrupt != nil {
 		job.interrupt()
 	} else {
-		job.cancel()
+		job.cancel(context.Canceled)
 	}
 	select {
 	case <-job.scheduler.CancelPending:
