@@ -5,15 +5,23 @@ import (
 	"net/http/httptest"
 	"testing"
 	"testing/fstest"
+
+	"github.com/version-1/amida/internal/codex"
 )
 
 func TestRoutes(t *testing.T) {
-	h := handler(fstest.MapFS{"index.html": {Data: []byte("home")}})
+	t.Setenv("PATH", t.TempDir())
+	app := codex.NewSupervisor()
+	app.Start(t.Context())
+	defer app.Stop()
+	h := handler(t.Context(), fstest.MapFS{"index.html": {Data: []byte("home")}}, app)
 	for _, tc := range []struct {
 		method, path string
 		status       int
 	}{
 		{"GET", "/", 200},
+		{"GET", "/api/v1/codex", 200},
+		{"POST", "/api/v1/codex/restart", 202},
 		{"GET", "/api/v1/health", 200},
 		{"POST", "/api/v1/health", 405},
 		{"GET", "/api/v1/workflows", 501},

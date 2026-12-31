@@ -4,6 +4,35 @@
  * Amida API
  * OpenAPI spec version: 1.0.0
  */
+export type CodexStatusState =
+  (typeof CodexStatusState)[keyof typeof CodexStatusState];
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const CodexStatusState = {
+  idle: "idle",
+  starting: "starting",
+  ready: "ready",
+  unavailable: "unavailable",
+  disconnected: "disconnected",
+  backoff: "backoff",
+  manual: "manual",
+  stopped: "stopped",
+} as const;
+
+export interface CodexStatus {
+  state: CodexStatusState;
+  /** @minimum 0 */
+  generation: number;
+  authenticated: boolean;
+  requiresAuth: boolean;
+  models: CodexModel[];
+}
+
+export interface CodexModel {
+  id: string;
+  efforts: string[];
+}
+
 /**
  * @pattern ^[A-Za-z0-9_-]+$
  */
@@ -140,6 +169,73 @@ export type HTTPStatusCodes =
   | HTTPStatusCode3xx
   | HTTPStatusCode4xx
   | HTTPStatusCode5xx;
+
+export type getCodexStatusResponse200 = {
+  data: CodexStatus;
+  status: 200;
+};
+
+export type getCodexStatusResponseSuccess = getCodexStatusResponse200 & {
+  headers: Headers;
+};
+export type getCodexStatusResponse = getCodexStatusResponseSuccess;
+
+export const getGetCodexStatusUrl = () => {
+  return `/api/v1/codex`;
+};
+
+export const getCodexStatus = async (
+  options?: RequestInit,
+): Promise<getCodexStatusResponse> => {
+  const res = await fetch(getGetCodexStatusUrl(), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getCodexStatusResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getCodexStatusResponse;
+};
+
+/**
+ * Resume supervision after repeated failures. Active servers are left running.
+ */
+export type restartCodexResponse202 = {
+  data: void;
+  status: 202;
+};
+
+export type restartCodexResponseSuccess = restartCodexResponse202 & {
+  headers: Headers;
+};
+export type restartCodexResponse = restartCodexResponseSuccess;
+
+export const getRestartCodexUrl = () => {
+  return `/api/v1/codex/restart`;
+};
+
+export const restartCodex = async (
+  options?: RequestInit,
+): Promise<restartCodexResponse> => {
+  const res = await fetch(getRestartCodexUrl(), {
+    ...options,
+    method: "POST",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: restartCodexResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as restartCodexResponse;
+};
 
 export type getHealthResponse200 = {
   data: GetHealth200;

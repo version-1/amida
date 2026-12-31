@@ -11,11 +11,41 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for CodexStatusState.
+const (
+	Backoff      CodexStatusState = "backoff"
+	Disconnected CodexStatusState = "disconnected"
+	Idle         CodexStatusState = "idle"
+	Manual       CodexStatusState = "manual"
+	Ready        CodexStatusState = "ready"
+	Starting     CodexStatusState = "starting"
+	Stopped      CodexStatusState = "stopped"
+	Unavailable  CodexStatusState = "unavailable"
+)
+
 // ApiError defines model for ApiError.
 type ApiError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
+
+// CodexModel defines model for CodexModel.
+type CodexModel struct {
+	Efforts []string `json:"efforts"`
+	Id      string   `json:"id"`
+}
+
+// CodexStatus defines model for CodexStatus.
+type CodexStatus struct {
+	Authenticated bool             `json:"authenticated"`
+	Generation    int64            `json:"generation"`
+	Models        []CodexModel     `json:"models"`
+	RequiresAuth  bool             `json:"requiresAuth"`
+	State         CodexStatusState `json:"state"`
+}
+
+// CodexStatusState defines model for CodexStatus.State.
+type CodexStatusState string
 
 // EventId defines model for EventId.
 type EventId = int
@@ -84,6 +114,12 @@ type StartRunJSONRequestBody StartRunJSONBody
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 
+	// (GET /api/v1/codex)
+	GetCodexStatus(w http.ResponseWriter, r *http.Request)
+
+	// (POST /api/v1/codex/restart)
+	RestartCodex(w http.ResponseWriter, r *http.Request)
+
 	// (GET /api/v1/health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
 
@@ -106,6 +142,16 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 
 type Unimplemented struct{}
+
+// (GET /api/v1/codex)
+func (_ Unimplemented) GetCodexStatus(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/codex/restart)
+func (_ Unimplemented) RestartCodex(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // (GET /api/v1/health)
 func (_ Unimplemented) GetHealth(w http.ResponseWriter, r *http.Request) {
@@ -145,6 +191,34 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetCodexStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetCodexStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCodexStatus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestartCodex operation middleware
+func (siw *ServerInterfaceWrapper) RestartCodex(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestartCodex(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetHealth operation middleware
 func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Request) {
@@ -411,6 +485,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/codex", wrapper.GetCodexStatus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/codex/restart", wrapper.RestartCodex)
+	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/health", wrapper.GetHealth)
 	})

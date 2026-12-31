@@ -12,24 +12,28 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/version-1/amida/internal/api"
+	"github.com/version-1/amida/internal/codex"
 )
 
-func handler(assets fs.FS) http.Handler {
+func handler(ctx context.Context, assets fs.FS, app *codex.Supervisor) http.Handler {
 	router := chi.NewRouter()
-	api.Register(router)
+	api.Register(router, ctx, app)
 	router.Get("/*", http.FileServerFS(assets).ServeHTTP)
 	return router
 }
 
-func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer) error {
+func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer) (result error) {
 	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		return err
 	}
 	defer listener.Close()
+	app := codex.NewSupervisor()
+	app.Start(ctx)
+	defer func() { result = errors.Join(result, app.Stop()) }()
 
 	server := &http.Server{
-		Handler:           handler(assets),
+		Handler:           handler(ctx, assets, app),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       time.Minute,
 		BaseContext:       func(net.Listener) context.Context { return ctx },

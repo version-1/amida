@@ -1,21 +1,41 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/version-1/amida/internal/codex"
 )
 
-type server struct{}
+type server struct {
+	ctx context.Context
+	app *codex.Supervisor
+}
 
-func Register(router chi.Router) {
-	HandlerWithOptions(server{}, ChiServerOptions{
+func Register(router chi.Router, ctx context.Context, app *codex.Supervisor) {
+	HandlerWithOptions(server{ctx, app}, ChiServerOptions{
 		BaseRouter: router,
 		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
 			writeJSON(w, http.StatusBadRequest, ApiError{Code: "invalid_parameter", Message: err.Error()})
 		},
 	})
+}
+
+func (s server) GetCodexStatus(w http.ResponseWriter, _ *http.Request) {
+	st := s.app.Status()
+	out := CodexStatus{State: CodexStatusState(st.State), Generation: int64(st.Generation),
+		Authenticated: st.Authenticated, RequiresAuth: st.RequiresAuth, Models: make([]CodexModel, 0, len(st.Models))}
+	for _, model := range st.Models {
+		out.Models = append(out.Models, CodexModel{Id: model.ID, Efforts: model.Efforts})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s server) RestartCodex(w http.ResponseWriter, _ *http.Request) {
+	s.app.Start(s.ctx)
+	w.WriteHeader(http.StatusAccepted)
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
