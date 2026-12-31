@@ -1,14 +1,25 @@
 import { z } from "zod";
-import { readRunEvents } from "../../api/events";
+import * as streams from "../../api/events";
 import {
   cancelRun,
   createSession,
   getRun,
+  getNavigation,
   listRuns,
   startRun,
+  type RunEvent,
 } from "../../generated/client";
-import { getRun200Response } from "../../generated/schemas";
+import {
+  getNavigation200Response,
+  getRun200Response,
+  getRunParams,
+} from "../../generated/schemas";
 
+// Before #277 the legacy reader also sends notifications itself.
+const events: typeof streams & {
+  parseRunEvents?: typeof streams.readRunEvents;
+  notifyRun?: (event: RunEvent) => void;
+} = streams;
 const snapshot = getRun200Response.extend({
   waitReasons: z.record(z.string()).optional(),
 });
@@ -61,10 +72,15 @@ export async function history(signal: AbortSignal) {
 }
 export async function follow(
   id: string,
+  instance: string,
   signal: AbortSignal,
   show: (run: Snapshot) => void,
   connection: (message: string) => void,
 ) {
+  if (!getRunParams.safeParse({ id }).success) {
+    connection("Invalid run ID");
+    return;
+  }
   let position = -1;
   async function refresh(minimum = position) {
     const r = await getRun(id, { signal, cache: "no-store" });
@@ -72,8 +88,28 @@ export async function follow(
     const run = snapshot.parse(r.data);
     if (run.runId !== id || run.eventPosition < minimum)
       throw Error("Stale snapshot");
+    if (Object.values(run.nodes ?? {}).includes("waiting")) {
+      try {
+        const notices = await getNavigation(instance, {}, { signal });
+        for (const item of getNavigation200Response.parse(notices.data)) {
+          if (
+            item.kind === "Run" &&
+            item.id === id &&
+            item.notice === "Approval" &&
+            item.approvalId
+          ) {
+            run.waitReasons = {
+              ...run.waitReasons,
+              [item.approvalId]: "Approval required",
+            };
+          }
+        }
+      } catch {
+        // A notification outage must not prevent progress updates.
+      }
+    }
     if (signal.aborted) return true;
-    if (run.eventPosition > position) show(run);
+    if (run.eventPosition > position || run.waitReasons) show(run);
     position = run.eventPosition;
     return finished(run.status);
   }
@@ -90,7 +126,10 @@ export async function follow(
           "Last-Event-ID": String(position),
         },
       });
-      const reader = readRunEvents(response, id).getReader();
+      const reader = (events.parseRunEvents ?? streams.readRunEvents)(
+        response,
+        id,
+      ).getReader();
       try {
         connection("Live");
         while (!signal.aborted) {
@@ -98,7 +137,9 @@ export async function follow(
           if (done) break;
           if (value.eventId <= position) continue;
           // Atomic snapshots also cover gaps and concurrent changes.
-          if (await refresh(value.eventId)) {
+          const complete = await refresh(value.eventId);
+          if (!signal.aborted) events.notifyRun?.(value);
+          if (complete) {
             connection("");
             return;
           }

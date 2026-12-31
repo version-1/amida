@@ -7,6 +7,7 @@ test("saved run, parallel progress, replay, cancellation and untouched editor", 
   const path = "workflows/example/run.yaml";
   const content = JSON.stringify({
     name: "Report",
+    max_parallel: 2,
     root: {
       input: {
         type: "object",
@@ -15,10 +16,11 @@ test("saved run, parallel progress, replay, cancellation and untouched editor", 
       },
       output: { type: "object" },
       publish: {},
-      start: "test",
-      nodes: ["test", "review"].map((id) => ({
+      start: "prepare",
+      edges: ["test", "review"].map((to) => ({ from: "prepare", to })),
+      nodes: ["prepare", "test", "review"].map((id) => ({
         id,
-        action: { type: "human", prompt: id },
+        action: { type: "command", command: "echo", args: [id] },
       })),
     },
   });
@@ -32,19 +34,35 @@ test("saved run, parallel progress, replay, cancellation and untouched editor", 
     runId: "r1",
     workflow,
     status: "running",
-    nodes: { test: "running", review: "running" },
+    nodes: { "r1/1": "succeeded", "r1/2": "running", "r1/3": "running" },
     eventPosition: 1,
-    waitReasons: {},
   };
   const requests: unknown[] = [];
   const cursors: string[] = [];
+  await page.route("**/navigation/" + instanceId + "**", (r) =>
+    r.fulfill({
+      json: [
+        {
+          kind: "Run",
+          id: "r1",
+          name: "Report",
+          notice: "Approval",
+          approvalId: "r1/3",
+        },
+      ],
+    }),
+  );
   let reads = 0;
   await page.route("**/api/v1/health", (r) =>
     r.fulfill({ json: { status: "ok" } }),
   );
   await page.route("**/api/v1/projects", (r) =>
-    r.fulfill({ json: [{ instanceId, path: "/demo" }] }),
+    r.fulfill({ status: 403, json: { code: "forbidden" } }),
   );
+  await page.route("**/api/v1/session", (r) => {
+    expect(r.request().headers().authorization).toBe("Bearer local-test");
+    return r.fulfill({ json: { csrfToken: "test-csrf" } });
+  });
   await page.route("**/files", (r) =>
     r.fulfill({ json: [{ path, kind: "workflow" }] }),
   );
@@ -55,6 +73,7 @@ test("saved run, parallel progress, replay, cancellation and untouched editor", 
     r.fulfill({ json: requests.length ? [run] : [] }),
   );
   await page.route("**/workflows/" + workflow.workflowId + "/runs", (r) => {
+    expect(r.request().headers()["x-csrf-token"]).toBe("test-csrf");
     requests.push(r.request().postDataJSON());
     return r.fulfill({ status: 201, json: run });
   });
@@ -66,9 +85,9 @@ test("saved run, parallel progress, replay, cancellation and untouched editor", 
     cursors.push(r.request().headers()["last-event-id"]);
     if (cursors.length === 1) return r.abort();
     if (cursors.length === 2) {
-      run.nodes.review = "waiting";
+      // Simulate an approval notice independently of the command executor.
+      run.nodes["r1/3"] = "waiting";
       run.eventPosition = 2;
-      run.waitReasons = { review: "Approval required" };
     }
     const event =
       "id: 2\ndata: " +
@@ -85,12 +104,18 @@ test("saved run, parallel progress, replay, cancellation and untouched editor", 
   await page.route("**/runs/r1/cancel", (r) => {
     run.status = "cancelled";
     run.eventPosition = 3;
-    run.nodes = { test: "cancelled", review: "cancelled" };
-    run.waitReasons = {};
+    run.nodes = {
+      "r1/1": "succeeded",
+      "r1/2": "cancelled",
+      "r1/3": "cancelled",
+    };
     return r.fulfill({ status: 202, json: run });
   });
   await page.goto("/");
-  await page.getByLabel("Project", { exact: true }).selectOption(instanceId);
+  await page.getByText("Connect to daemon").click();
+  await page.getByLabel("Instance ID").fill(instanceId);
+  await page.getByLabel("Local token").fill("local-test");
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
   await page.getByRole("button", { name: path, exact: true }).click();
   await page.getByText("Add node").click();
   await page.getByRole("button", { name: "Command", exact: true }).click();

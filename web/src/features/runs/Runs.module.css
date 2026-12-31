@@ -94,12 +94,12 @@
   padding: 0;
   background: var(--sidebar);
 }
-.graph :global(.react-flow__node) {
+.graph [class~="react-flow__node"] {
   background: var(--surface);
   border-color: var(--border);
   color: var(--text);
 }
-.graph :global(.react-flow__edges) svg {
+.graph [class~="react-flow__edges"] svg {
   width: 1px;
   height: 1px;
   overflow: visible;

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import Ajv from "ajv";
+import Ajv from "ajv/dist/2020";
 import { parse } from "yaml";
 import { z } from "zod";
 import { Modal } from "../workbench/Commands";
-import { read } from "../workflows/files";
+import { list as listFiles, read } from "../workflows/files";
 import { ReactFlow, Background } from "@xyflow/react";
 import type { Draft } from "../workflows/definition";
 import {
@@ -150,10 +150,12 @@ export function History({
   open,
   instance,
   revision,
-}: Props & { revision: number }) {
+  connected,
+}: Props & { revision: number; connected: (id: string) => void }) {
   const [runs, list] = useState<Snapshot[]>([]);
   const [error, fail] = useState("");
   const [tick, reload] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision and tick explicitly invalidate server history.
   useEffect(() => {
     if (!instance) return;
     const controller = new AbortController();
@@ -169,13 +171,14 @@ export function History({
       });
     return () => controller.abort();
   }, [instance, revision, tick]);
-  if (!instance) return null;
   return (
     <section className={s.history}>
       <h2>Run history</h2>
-      <button type="button" onClick={() => reload((t) => t + 1)}>
-        Refresh runs
-      </button>
+      {instance && (
+        <button type="button" onClick={() => reload((t) => t + 1)}>
+          Refresh runs
+        </button>
+      )}
       {error && <p>{error}</p>}
       <details>
         <summary>Connect to daemon</summary>
@@ -183,16 +186,27 @@ export function History({
           onSubmit={async (e) => {
             e.preventDefault();
             const form = e.currentTarget;
-            const token = String(new FormData(form).get("token"));
+            const data = new FormData(form);
+            const token = String(data.get("token"));
+            const id = instance || String(data.get("instance")).trim();
             form.reset();
             try {
+              z.string().uuid().parse(id);
               await authenticate(token);
+              await listFiles(id);
+              connected(id);
               reload((t) => t + 1);
             } catch {
-              fail("Session unavailable");
+              fail("Check the local token and instance ID.");
             }
           }}
         >
+          {!instance && (
+            <label>
+              Instance ID
+              <input name="instance" required />
+            </label>
+          )}
           <input
             type="password"
             name="token"
@@ -252,6 +266,7 @@ export function Monitor({
     const controller = new AbortController();
     follow(
       id,
+      instance,
       controller.signal,
       (next) => {
         show((old) =>
@@ -262,7 +277,7 @@ export function Monitor({
       connection,
     );
     return () => controller.abort();
-  }, [id, done, changed]);
+  }, [id, instance, done, changed]);
   async function stop() {
     wait(true);
     try {
