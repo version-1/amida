@@ -1,28 +1,143 @@
 # Amida
 
-このプロジェクトでは、Graph Engineering をもとにワークフローを構築できるツール「Amida」を開発しています。
-ソフトウェア開発、動画編集、記事作成などでの利用を想定しています。
+[English](README.md) · [日本語](README.ja.md)
 
-[概念設計](docs/design/README.ja.md)では、ワークフローの構成と実行の流れを、テストとレビューの例で説明します。
+Amida は、シェルコマンド、Codex による作業、人の判断を組み合わせて、ローカルで実行できるワークフローツールです。たとえば、テストに失敗したら修正に戻り、成功したらコードレビューと文書の確認を並行して進められます。
 
-[アーキテクチャ設計](docs/architecture/README.ja.md)では、ローカルのデーモンがワークフローを実行し、結果を保存して Codex App Server と連携する仕組みを説明します。
+**開発中です。** `main` からリリース版を、`develop` から開発版をビルドしています。
 
-[デザインシステム](DESIGN.ja.md)に画面一覧を、[画面ギャラリー](docs/design/media/README.ja.md)に操作動画と画面例を掲載しています。
+[![作業のつながりを示すワークフロー編集画面のイメージ](docs/design/media/base.png)](docs/design/media/README.ja.md)
 
-## バイナリで起動する
+*画面イメージ · [画面ギャラリーと操作動画を見る](docs/design/media/README.ja.md)*
 
-GitHub Actions の **Verify Amida** が成功した実行から Linux x86-64 用の成果物をダウンロードし、展開します。
-開発版は `develop` の `amida-development-linux-amd64`、リリース版は `main` の `amida-release-linux-amd64` です。
-`chmod +x amida` の後に `./amida --port 0` を実行し、表示された URL を開きます。Ctrl+C で停止します。
-UI はバイナリに含まれるため、利用時に Bun や Node.js は不要です。Agent Action に限り、対応する Codex CLI が必要です。
-CI は成果物を GitHub Actions に保存します。リリースの公開は行いません。
+## 主な機能
 
-## ソースからビルドする
+- ブラウザーでワークフローを編集し、定義を YAML で保存できます。
+- 結果に応じた分岐、失敗した作業の再試行、並行して進めた作業の待ち合わせを設定できます。
+- CLI から実行状況を確認し、承認依頼への回答や成果物のダウンロードができます。
 
-Make と [.tool-versions](.tool-versions) の Go、Bun、Node.js を用意します。
-`make build` で UI を埋め込み、`./bin/amida` を起動して表示された URL を開きます。
-既定は `http://127.0.0.1:8080` です。`--port 0` で空きポートを選べます。
-初期画面にはバイナリだけでアクセスできます。Ctrl+C で停止します。
+## インストール
+
+以下のいずれかの方法で `~/.local/bin` に `amida` をインストールします。バイナリにはブラウザー用の UI が含まれます。Agent Action を使う場合に限り、別途 Codex CLI が必要です。
+
+### Linux x86-64
+
+[Verify Amida](https://github.com/version-1/amida/actions/workflows/verify.yml) で `main` への push が成功した実行を開き、**Artifacts** から `amida-release-linux-amd64` をダウンロードします。開発版は `develop` の `amida-development-linux-amd64` です。アーカイブを展開し、展開先で次を実行します。
+
+```sh
+mkdir -p "$HOME/.local/bin"
+install -m 755 ./amida "$HOME/.local/bin/amida"
+```
+
+### macOS などでソースからビルドする
+
+macOS で Git と Make が未導入の場合は `xcode-select --install` を実行します。Go、Bun、Node.js は [.tool-versions](.tool-versions) に記載のバージョンを用意してください。
+
+```sh
+git clone --branch main https://github.com/version-1/amida.git
+cd amida
+make build
+mkdir -p "$HOME/.local/bin"
+install -m 755 ./bin/amida "$HOME/.local/bin/amida"
+```
+
+## クイックスタート
+
+`~/.local/bin` にパスが通っていない場合は、以下で使う各ターミナルで `export PATH="$HOME/.local/bin:$PATH"` を実行してください。
+
+**ターミナル 1** で空のディレクトリを作り、プロジェクト管理画面を起動します。
+
+```sh
+mkdir "$HOME/amida-demo" && cd "$HOME/amida-demo" &&
+amida --manage-projects
+```
+
+**ターミナル 2** でデモ専用のプロジェクト定義を作成し、登録します。以下の固定 UUID はこの例でのみ使います。
+
+```sh
+cd "$HOME/amida-demo" &&
+mkdir .amida &&
+printf '%s\n' 'id: 01952754-03ad-772d-9dd7-41337c36f397' > .amida/project.yaml
+amida project register "$(pwd -P)"
+amida project list
+```
+
+一覧から `amida-demo` の `instanceId` をコピーします。次の例で使います。
+
+## 最初のワークフローを実行する
+
+`/bin/echo` が出力した JSON から、メッセージを取り出して実行結果にする例です。Codex のアカウントや外部サービスは不要です。
+
+**ターミナル 1** で Ctrl+C を押してプロジェクト管理画面を停止します。デモ用ディレクトリで次のコマンドを実行し、このプロジェクト用に Amida を起動します。
+
+```sh
+amida --instance "$(pwd -P)"
+```
+
+**ターミナル 2** でワークフローを保存します。
+
+```sh
+cd "$HOME/amida-demo"
+mkdir -p .amida/workflows/hello
+cat > .amida/workflows/hello/run.yaml <<'YAML'
+name: hello
+root:
+  input: {type: object}
+  output: {type: object}
+  publish:
+    result: ${nodes.greet.output.result}
+  start: greet
+  nodes:
+    - id: greet
+      action:
+        type: command
+        command: /bin/echo
+        args: ['{"result":"Hello, Amida!"}']
+YAML
+```
+
+プロジェクトを信頼すると、ワークフローがこのマシンでコマンドを実行できるようになります。ファイルの内容を確認し、今回作成したデモ用プロジェクトだけを信頼してください。起動時の `--instance` にはディレクトリのパスを、CLI の各操作には `project list` の `instanceId` を指定します。以下の `<...>` は山括弧ごと実際の値に置き換えます。
+
+```sh
+INSTANCE_ID='<instanceId>'
+amida project trust --instance "$INSTANCE_ID"
+amida workflow list --instance "$INSTANCE_ID"
+```
+
+ワークフロー一覧の `workflowId` と `version` を指定して実行します。
+
+```sh
+amida run start '<workflowId>' '<version>' --instance "$INSTANCE_ID"
+```
+
+返された `runId` で結果を確認します。
+
+```sh
+amida run status '<runId>' --instance "$INSTANCE_ID"
+```
+
+`status` が `succeeded` になり、`output.result` に `Hello, Amida!` が表示されたら成功です。終了するにはターミナル 1 で Ctrl+C を押します。
+
+## 設定とトラブルシューティング
+
+- **ポート 8080 が使用中の場合**は、起動時に `--port 0` を追加します。表示された URL のポート番号を CLI にも指定します。たとえば 9000 なら `amida project list --port 9000` です。
+- **プロジェクトが見つからない場合**は、プロジェクト管理モードで `amida project list` を確認します。登録情報は `~/.amida` に、ワークフローはプロジェクト内の `.amida/workflows/` に保存されます。
+- **コマンドの詳細**は `amida --help` や `amida run --help` で確認できます。
+
+## ドキュメント
+
+- [ワークフローの概念とテスト・レビューの例](docs/design/README.ja.md)
+- [アーキテクチャ、ローカル実行、データの保存](docs/architecture/README.ja.md)
+- [Codex App Server との連携](docs/architecture/codex/README.ja.md)
+
+## 開発・コントリビュート
+
+不具合報告や機能提案は [Issues](https://github.com/version-1/amida/issues) にお寄せください。不具合の報告には、OS、ビルドまたはコミット、再現手順、期待した結果と実際の結果を添えてください。
+
+作業ブランチは `develop` から作成し、PR の送り先も `develop` にします。リポジトリ直下で `make test` を実行してください。
+
+<details>
+<summary>開発サーバー、コード生成、CI の検証手順</summary>
 
 開発時は別のターミナルで `make dev` を実行します。Vite は SSE を含む `/api/` をデーモンに転送します。
 ポートを変更した場合は `AMIDA_DAEMON_URL=http://127.0.0.1:9000 make dev` のように指定します。
@@ -30,13 +145,13 @@ Make と [.tool-versions](.tool-versions) の Go、Bun、Node.js を用意しま
 `make test` は実バイナリの再起動を含む Go テストと Vitest を実行します。
 個別に実行するには `make test-go` と `make test-web` を使います。
 
-## HTTP 契約
+### HTTP 契約
 
 REST と SSE の変更は [OpenAPI](api/openapi.yaml) に反映し、`make generate-api` で Go サーバー型、TypeScript クライアント、Zod スキーマを再生成します。
 SSE は [専用のリーダー](web/src/api/events.ts) が各フレームの JSON を検証します。
 `make check-api` で作業ツリーと一時ディレクトリに再生成したファイルを比較し、`make test` で Go と TypeScript の両方から [共通のテストデータ](api/fixtures) を検証します。
 
-## クリーンな環境で検証する
+### クリーンな環境で検証する
 
 上記のビルドツールを用意し、リポジトリ直下で `make verify` を実行します。初回は依存関係をダウンロードします。
 Codex アダプターがある場合はスキーマ生成用に `npm install -g @openai/codex@0.180.0` も実行します。ログインは不要です。
@@ -48,3 +163,9 @@ PR と `develop`・`main` への push でも同じ検査を実行します。
 
 非 Agent のシナリオは `AMIDA_BINARY` を使う Go テストとして追加すると `make test-go` で実行されます。
 `web/playwright.config.*` を追加すると、`make verify` が Chromium を導入し、同じバイナリのパスを渡して `test:e2e` スクリプトを実行します。
+
+</details>
+
+## ライセンス
+
+このリポジトリでは、ライセンスはまだ明示されていません。
