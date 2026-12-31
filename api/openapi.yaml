@@ -284,6 +284,36 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/Run' }
         default: { $ref: '#/components/responses/Error' }
+  /api/v1/runs/{id}/attempts:
+    get:
+      operationId: listRunAttempts
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: Codex attempts in start order, including retries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AttemptHistory' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/runs/{id}/attempts/{attemptId}/log:
+    get:
+      operationId: downloadAttemptLog
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - name: attemptId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Masked conversation and diagnostics in JSON Lines format
+          content:
+            application/x-ndjson:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Error' }
   /api/v1/runs/{id}/history:
     get:
       operationId: getRunHistory
@@ -579,6 +609,31 @@ components:
           items: { type: string, format: uuid }
     ProjectId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
     WorkflowId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
+    AttemptHistory:
+      type: object
+      required: [attemptId, graphRunId, nodeRunId, threadId, turnId, generation, model, effort, startedAt, finishedAt, status, failure, usage]
+      properties:
+        attemptId: { type: string }
+        graphRunId: { type: string }
+        nodeRunId: { type: string }
+        threadId: { type: string }
+        turnId: { type: string }
+        generation: { type: integer, format: int64 }
+        model: { type: string }
+        effort: { type: string }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time, nullable: true }
+        status: { type: string }
+        failure: { type: string }
+        usage:
+          type: object
+          description: Only usage attributed to this Turn. Null indicates unknown.
+          required: [inputTokens, outputTokens, cachedInputTokens, reasoningOutputTokens]
+          properties:
+            inputTokens: { type: integer, format: int64, nullable: true, minimum: 0 }
+            outputTokens: { type: integer, format: int64, nullable: true, minimum: 0 }
+            cachedInputTokens: { type: integer, format: int64, nullable: true, minimum: 0 }
+            reasoningOutputTokens: { type: integer, format: int64, nullable: true, minimum: 0 }
     RunId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
     Version: { type: integer, multipleOf: 1, minimum: 1, maximum: 9007199254740991 }
     EventPosition:

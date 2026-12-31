@@ -64,7 +64,7 @@ func TestStructuredTurns(t *testing.T) {
 	}
 	values, err := workflow.NewValues("graph", nil, nil, nil)
 	check(err)
-	node := fmt.Sprintf(`{"action":{"type":"agent","prompt":"keep ${input}"},"input":{"src":{"artifact_id":"%s"},"x":{"literal":42}},
+	node := fmt.Sprintf(`{"action":{"type":"agent","prompt":"keep ${input}"},"input":{"src":{"artifact_id":"%s"},"x":{"literal":42},"credential":{"secret":"KEY"}},
  "output":{"type":"object","required":["files"],"properties":{"files":{"type":"array","items":{"type":"string"}}}},
  "artifacts":[{"name":"report","path":"report"},{"name":"generated","from":"${output.files}"}]}`, src.ID)
 	plan, err := CompileAgent([]byte(node))
@@ -90,7 +90,9 @@ func TestStructuredTurns(t *testing.T) {
 		{"completed", `{"files":["one","two"]}`, "", 2},
 	} {
 		a.Turn.AttemptID = fmt.Sprint("attempt", i)
-		turn, err := (Executor{}).StartAgent(ctx, plan, AgentRun{Attempt: a, Workspace: w, RunID: key.RunID, Values: values}, server, db, func() error { return nil })
+		const secret = "private\"<&value"
+		executor := Executor{Lookup: func(string) (string, bool) { return fmt.Sprint(secret, i), true }}
+		turn, err := executor.StartAgent(ctx, plan, AgentRun{Attempt: a, Workspace: w, RunID: key.RunID, Values: values}, server, db, func() error { return nil })
 		check(err)
 		received, err := os.ReadFile(filepath.Join(w.Path(), "received"))
 		check(err)
@@ -112,6 +114,17 @@ func TestStructuredTurns(t *testing.T) {
 			t.Fatal(string(data))
 		}
 		event := codex.Event{Scope: turn.Scope, AttemptID: a.Turn.AttemptID, Generation: turn.Generation, Method: "item/completed"}
+		event.Params = []byte(fmt.Sprintf(`{"threadId":%q,"turnId":%q,"item":{"type":"commandExecution","aggregatedOutput":%q}}`, turn.ThreadID, turn.TurnID, "tool "+secret+"0"))
+		turn.Accept(ctx, event)
+		if i == 0 {
+			usage := event
+			usage.Method = "thread/tokenUsage/updated"
+			usage.Params = []byte(fmt.Sprintf(`{"threadId":%q,"turnId":%q,"tokenUsage":{"total":{"totalTokens":901},"last":{"inputTokens":7,"outputTokens":3,"cachedInputTokens":2,"reasoningOutputTokens":0}}}`, turn.ThreadID, turn.TurnID))
+			turn.Accept(ctx, usage)
+			turn.Accept(ctx, usage)
+			usage.Generation++
+			turn.Accept(ctx, usage)
+		}
 		event.Params = []byte(fmt.Sprintf(`{"threadId":%q,"turnId":%q,"item":{"type":"agentMessage","text":%q}}`, turn.ThreadID, turn.TurnID, tc.text))
 		if _, done := turn.Accept(ctx, event); done {
 			t.Fatal("early result")
@@ -157,6 +170,33 @@ func TestStructuredTurns(t *testing.T) {
 			}
 		}
 		check(turn.Complete(ctx))
+		var log strings.Builder
+		check(db.WriteAttemptLog(ctx, key, a.Turn.AttemptID, &log))
+		if strings.Contains(log.String(), "private") || !strings.Contains(log.String(), "tool [REDACTED]") {
+			t.Fatal(log.String())
+		}
+		for _, line := range strings.Split(strings.TrimSpace(log.String()), "\n") {
+			if !json.Valid([]byte(line)) {
+				t.Fatal(line)
+			}
+		}
+		history, err := db.AttemptHistory(ctx, key)
+		check(err)
+		if len(history) != i+1 || history[i].Finished == nil || history[i].TurnID != turn.TurnID || history[i].Failure != string(tc.failure) {
+			t.Fatal(history)
+		}
+		u := history[0].Usage
+		if u.Input == nil || *u.Input != 7 || u.Output == nil || *u.Output != 3 || u.Cached == nil || *u.Cached != 2 || u.Reasoning == nil || *u.Reasoning != 0 {
+			t.Fatal(u)
+		}
+		if i > 0 && history[i].Usage != (store.Usage{}) {
+			t.Fatal("retry inherited usage")
+		}
+		snap, err := db.ReadRun(ctx, key)
+		check(err)
+		if snap.Position != 1 {
+			t.Fatal("diagnostics changed event stream")
+		}
 	}
 }
 

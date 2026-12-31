@@ -5,6 +5,11 @@
  * OpenAPI spec version: 1.0.0
  */
 import { download } from "../download";
+
+interface TypedResponse<T> extends Response {
+  json(): Promise<T>;
+}
+
 export type CodexStatusState =
   (typeof CodexStatusState)[keyof typeof CodexStatusState];
 
@@ -127,6 +132,50 @@ export type ProjectId = string;
  * @pattern ^[A-Za-z0-9_-]+$
  */
 export type WorkflowId = string;
+
+/**
+ * Only usage attributed to this Turn. Null indicates unknown.
+ */
+export type AttemptHistoryUsage = {
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  inputTokens: number | null;
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  outputTokens: number | null;
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  cachedInputTokens: number | null;
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  reasoningOutputTokens: number | null;
+};
+
+export interface AttemptHistory {
+  attemptId: string;
+  graphRunId: string;
+  nodeRunId: string;
+  threadId: string;
+  turnId: string;
+  generation: number;
+  model: string;
+  effort: string;
+  startedAt: string;
+  /** @nullable */
+  finishedAt: string | null;
+  status: string;
+  failure: string;
+  /** Only usage attributed to this Turn. Null indicates unknown. */
+  usage: AttemptHistoryUsage;
+}
 
 /**
  * @pattern ^[A-Za-z0-9_-]+$
@@ -1086,6 +1135,94 @@ export const listRuns = async (
 
   const data: listRunsResponse["data"] = body ? JSON.parse(body) : {};
   return { data, status: res.status, headers: res.headers } as listRunsResponse;
+};
+
+export type listRunAttemptsResponse200 = {
+  data: AttemptHistory[];
+  status: 200;
+};
+
+export type listRunAttemptsResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type listRunAttemptsResponseSuccess = listRunAttemptsResponse200 & {
+  headers: Headers;
+};
+export type listRunAttemptsResponseError = listRunAttemptsResponseDefault & {
+  headers: Headers;
+};
+
+export type listRunAttemptsResponse =
+  | listRunAttemptsResponseSuccess
+  | listRunAttemptsResponseError;
+
+export const getListRunAttemptsUrl = (id: string) => {
+  return `/api/v1/runs/${id}/attempts`;
+};
+
+export const listRunAttempts = async (
+  id: string,
+  options?: RequestInit,
+): Promise<listRunAttemptsResponse> => {
+  const res = await fetch(getListRunAttemptsUrl(id), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listRunAttemptsResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listRunAttemptsResponse;
+};
+
+export type downloadAttemptLogResponse200 = {
+  stream: TypedResponse<Blob>;
+  status: 200;
+};
+
+export type downloadAttemptLogResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type downloadAttemptLogResponseSuccess =
+  downloadAttemptLogResponse200 & {
+    headers: Headers;
+  };
+export type downloadAttemptLogResponseError =
+  downloadAttemptLogResponseDefault & {
+    headers: Headers;
+  };
+
+export type downloadAttemptLogResponse =
+  | downloadAttemptLogResponseSuccess
+  | downloadAttemptLogResponseError;
+
+export const getDownloadAttemptLogUrl = (id: string, attemptId: string) => {
+  return `/api/v1/runs/${id}/attempts/${attemptId}/log`;
+};
+
+export const downloadAttemptLog = async (
+  id: string,
+  attemptId: string,
+  options?: RequestInit,
+): Promise<downloadAttemptLogResponse> => {
+  const stream = await fetch(getDownloadAttemptLogUrl(id, attemptId), {
+    ...options,
+    method: "GET",
+  });
+
+  return {
+    status: stream.status,
+    stream,
+    headers: stream.headers,
+  } as downloadAttemptLogResponse;
 };
 
 export type getRunHistoryResponse200 = {
