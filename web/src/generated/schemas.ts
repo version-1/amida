@@ -6,6 +6,159 @@
  */
 import * as zod from "zod";
 
+export const getNavigationParams = zod.object({
+  instance: zod.string().uuid(),
+});
+
+export const getNavigationQueryParams = zod.object({
+  q: zod
+    .string()
+    .optional()
+    .describe("Search text. Omit to return only unresolved notifications."),
+});
+
+export const getNavigation200ResponseItem = zod.object({
+  kind: zod.enum(["Workflow", "Graph", "Run", "Artifact"]),
+  id: zod.string().min(1),
+  name: zod.string().min(1),
+  notice: zod.enum(["Approval", "Failed"]).optional(),
+  approvalId: zod.string().optional(),
+});
+export const getNavigation200Response = zod.array(getNavigation200ResponseItem);
+
+export const getNavigationDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const recentProjects200ResponseItem = zod.object({
+  projectId: zod.string().uuid(),
+  instanceId: zod.string().uuid(),
+  path: zod.string(),
+  trusted: zod.boolean(),
+  settings: zod.object({
+    model: zod.string().describe("Empty to inherit"),
+    effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+  }),
+});
+export const recentProjects200Response = zod.array(
+  recentProjects200ResponseItem,
+);
+
+export const recentProjectsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const createProjectBody = zod.object({
+  path: zod.string().min(1).describe("Existing directory"),
+});
+
+export const createProject200Response = zod.object({
+  projectId: zod.string().uuid(),
+  instanceId: zod.string().uuid(),
+  path: zod.string(),
+  trusted: zod.boolean(),
+  settings: zod.object({
+    model: zod.string().describe("Empty to inherit"),
+    effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+  }),
+});
+
+export const createProjectDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const registerProjectBody = zod.object({
+  path: zod.string().min(1).describe("Existing directory"),
+});
+
+export const registerProject200Response = zod.object({
+  projectId: zod.string().uuid(),
+  instanceId: zod.string().uuid(),
+  path: zod.string(),
+  trusted: zod.boolean(),
+  settings: zod.object({
+    model: zod.string().describe("Empty to inherit"),
+    effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+  }),
+});
+
+export const registerProjectDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const reopenProjectParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const reopenProject200Response = zod.object({
+  projectId: zod.string().uuid(),
+  instanceId: zod.string().uuid(),
+  path: zod.string(),
+  trusted: zod.boolean(),
+  settings: zod.object({
+    model: zod.string().describe("Empty to inherit"),
+    effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+  }),
+});
+
+export const reopenProjectDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const updateSettingsParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const updateSettingsBody = zod.object({
+  model: zod.string().describe("Empty to inherit"),
+  effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+});
+
+export const updateSettings200Response = zod.object({
+  projectId: zod.string().uuid(),
+  instanceId: zod.string().uuid(),
+  path: zod.string(),
+  trusted: zod.boolean(),
+  settings: zod.object({
+    model: zod.string().describe("Empty to inherit"),
+    effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+  }),
+});
+
+export const updateSettingsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const updateTrustParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const updateTrustBody = zod.object({
+  trusted: zod.boolean(),
+});
+
+export const updateTrust200Response = zod.object({
+  projectId: zod.string().uuid(),
+  instanceId: zod.string().uuid(),
+  path: zod.string(),
+  trusted: zod.boolean(),
+  settings: zod.object({
+    model: zod.string().describe("Empty to inherit"),
+    effort: zod.enum(["", "none", "minimal", "low", "medium", "high", "xhigh"]),
+  }),
+});
+
+export const updateTrustDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
 export const getHealth200Response = zod.object({
   status: zod.enum(["ok"]),
 });
@@ -230,6 +383,138 @@ export const streamRunEvents200Response = zod.object({
 });
 
 export const streamRunEventsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const listProjectFilesParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const listProjectFiles200ResponseItem = zod.object({
+  path: zod.string(),
+  kind: zod.enum(["workflow", "graph", "markdown", "schema"]),
+});
+export const listProjectFiles200Response = zod.array(
+  listProjectFiles200ResponseItem,
+);
+
+export const listProjectFiles409Response = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const listProjectFilesDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const getProjectFileParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const getProjectFileQueryParams = zod.object({
+  path: zod
+    .string()
+    .describe("Path relative to .amida under workflows/ or graphs/"),
+});
+
+export const getProjectFile200ResponseVersionRegExp = new RegExp(
+  "^[0-9a-f]{64}$",
+);
+
+export const getProjectFile200Response = zod.object({
+  content: zod.string(),
+  version: zod
+    .string()
+    .regex(getProjectFile200ResponseVersionRegExp)
+    .describe("SHA-256 of the original bytes"),
+});
+
+export const getProjectFile409Response = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const getProjectFileDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const createProjectFileParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const createProjectFileQueryParams = zod.object({
+  path: zod
+    .string()
+    .describe("Path relative to .amida under workflows/ or graphs/"),
+});
+
+export const createProjectFileBody = zod.object({
+  content: zod.string(),
+});
+
+export const createProjectFile200ResponseVersionRegExp = new RegExp(
+  "^[0-9a-f]{64}$",
+);
+
+export const createProjectFile200Response = zod.object({
+  content: zod.string(),
+  version: zod
+    .string()
+    .regex(createProjectFile200ResponseVersionRegExp)
+    .describe("SHA-256 of the original bytes"),
+});
+
+export const createProjectFile409Response = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const createProjectFileDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const updateProjectFileParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const updateProjectFileQueryParams = zod.object({
+  path: zod
+    .string()
+    .describe("Path relative to .amida under workflows/ or graphs/"),
+});
+
+export const updateProjectFileBodyVersionRegExp = new RegExp("^[0-9a-f]{64}$");
+
+export const updateProjectFileBody = zod.object({
+  content: zod.string(),
+  version: zod
+    .string()
+    .regex(updateProjectFileBodyVersionRegExp)
+    .describe("SHA-256 of the original bytes"),
+});
+
+export const updateProjectFile200ResponseVersionRegExp = new RegExp(
+  "^[0-9a-f]{64}$",
+);
+
+export const updateProjectFile200Response = zod.object({
+  content: zod.string(),
+  version: zod
+    .string()
+    .regex(updateProjectFile200ResponseVersionRegExp)
+    .describe("SHA-256 of the original bytes"),
+});
+
+export const updateProjectFile409Response = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const updateProjectFileDefaultResponse = zod.object({
   code: zod.string().min(1),
   message: zod.string().min(1),
 });

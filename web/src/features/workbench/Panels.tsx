@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import s from "./Workbench.module.css";
 
 const initial = { Sidebar: 220, Inspector: 300, Panel: 184 };
 export type Pane = keyof typeof initial;
@@ -42,6 +41,7 @@ export function usePanels() {
       <aside aria-label={name} data-pane={name} data-floating={floating(name)}
         style={bottom ? { height: size } : { width: size }}>
         {children}
+        {/* biome-ignore lint/a11y/useSemanticElements: This focusable splitter resizes the pane with arrow keys. */}
         <div role="separator" aria-label={"Resize " + name} tabIndex={0}
           aria-orientation={bottom ? "horizontal" : "vertical"}
           aria-valuenow={size} aria-valuemin={min} aria-valuemax={max}

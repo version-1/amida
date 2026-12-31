@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Navigation, RunNotice } from "../navigation/Navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useStore } from "zustand";
-import { Boxes, FilePlus2, Keyboard, PanelBottom, PanelLeft, PanelRight, Search, Settings, X } from "lucide-react";
+import { Bell, Boxes, FilePlus2, Keyboard, PanelBottom, PanelLeft, PanelRight, Search, Settings, X } from "lucide-react";
 import { Button } from "../../components/Controls";
 import { Commands, Modal, type Command } from "./Commands";
 import { usePanels } from "./Panels";
@@ -22,11 +23,12 @@ function Editor({ tab, edit, draft, update }: {
         onChange={e => edit(id, { selection: e.target.value })}>
         <option>Workflow</option><option>Inputs</option><option>Outputs</option>
       </select>
-      <button aria-label="Zoom out" disabled={zoom <= 50} onClick={() => edit(id, { zoom: zoom - 10 })}>−</button>
-      <button aria-label="Reset view" onClick={() => edit(id, { zoom: 100, x: 0, y: 0 })}>{zoom}%</button>
-      <button aria-label="Zoom in" disabled={zoom >= 200} onClick={() => edit(id, { zoom: zoom + 10 })}>+</button>
+      <button type="button" aria-label="Zoom out" disabled={zoom <= 50} onClick={() => edit(id, { zoom: zoom - 10 })}>−</button>
+      <button type="button" aria-label="Reset view" onClick={() => edit(id, { zoom: 100, x: 0, y: 0 })}>{zoom}%</button>
+      <button type="button" aria-label="Zoom in" disabled={zoom >= 200} onClick={() => edit(id, { zoom: zoom + 10 })}>+</button>
     </div>
-    <div className={s.canvas} aria-label="Viewport" role="region" tabIndex={0}
+    {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Arrow keys pan the focused viewport. */}
+    <section className={s.canvas} aria-label="Viewport" tabIndex={0}
       onPointerDown={e => {
         if (e.target === e.currentTarget) e.currentTarget.setPointerCapture(e.pointerId);
       }}
@@ -38,12 +40,15 @@ function Editor({ tab, edit, draft, update }: {
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") edit(id, { x: x + (e.key === "ArrowLeft" ? -10 : 10) });
         if (e.key === "ArrowUp" || e.key === "ArrowDown") edit(id, { y: y + (e.key === "ArrowUp" ? -10 : 10) });
       }}>
-      <label style={{ transform: "translate(" + x + "px," + y + "px) scale(" + zoom / 100 + ")" }}>
-        {view.workflow ? view.name.value : tab.title}
-        <textarea hidden={!view.workflow} disabled={!view.workflow} aria-label="Draft" placeholder="Add a workflow description…" value={view.description.value}
-          onChange={e => update(tab.file, change(draft, view.description, e.target.value))} />
-      </label>
-    </div>
+      <div className={s.document} style={{ transform: "translate(" + x + "px," + y + "px) scale(" + zoom / 100 + ")" }}>
+        {tab.target || !view.workflow ? tab.title : view.name.value}
+        {tab.target && <small>{tab.target.id} · {tab.target.instance}</small>}
+        {tab.target?.kind === "Run" || tab.target?.kind === "Artifact" ?
+          (tab.target.notice && <RunNotice target={tab.target} />) :
+          <textarea aria-label="Draft" placeholder="Add a workflow description…" hidden={!view.workflow} value={view.description.value}
+          onChange={e => update(tab.file, change(draft, view.description, e.target.value))} />}
+      </div>
+    </section>
   </>;
 }
 
@@ -51,26 +56,24 @@ export function Workbench({ status, grid, settings }: {
   status: string; grid: boolean; settings: ReactNode;
 }) {
   const workspace = useWorkspace();
-  return <Session key={workspace.instance} {...{ workspace, status, grid, settings }} />;
-}
-
-function Session({ workspace, status, grid, settings }: {
-  workspace: ReturnType<typeof useWorkspace>; status: string; grid: boolean; settings: ReactNode;
-}) {
   const { store } = workspace;
-  const { tabs: documents, files, update, create, edit, remove } = useStore(store);
+  const { tabs: documents, files, update, create, visit, edit, remove } = useStore(store);
   const tabs = documents.map(tab => ({ ...tab, draft: isDirty(files[tab.file]) }));
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const position = "amida:active:" + workspace.instance;
+  const restored = useRef("");
   useEffect(() => {
-    navigate("/" + (sessionStorage.getItem(position) ?? ""), { replace: true });
-  }, []);
+    if (restored.current === position) return;
+    restored.current = position;
+    const saved = sessionStorage.getItem(position);
+    if (pathname !== "/Local") navigate("/" + (saved ?? ""), { replace: true });
+  }, [position, pathname, navigate]);
   const active = tabs.find(tab => pathname === "/" + tab.id);
   const [special, setSpecial] = useState<string[]>([]);
-  const [modal, showModal] = useState<"commands" | DocumentTab>();
-  function setModal(next?: "commands" | DocumentTab) {
-    if (next && next !== "commands" && tabs.some(t => t.file === next.file && t.id !== next.id)) {
+  const [modal, showModal] = useState<"commands" | "Global search" | "Notifications" | DocumentTab>();
+  function setModal(next?: "commands" | "Global search" | "Notifications" | DocumentTab) {
+    if (typeof next === "object" && tabs.some(t => t.file === next.file && t.id !== next.id)) {
       close(next.id);
       return;
     }
@@ -131,22 +134,24 @@ function Session({ workspace, status, grid, settings }: {
   return <div className={s.shell}>
     <header>
       <Boxes /><strong>Amida</strong>
-      <button aria-label="General settings" title="General settings" onClick={() => openTool("Settings")}><Settings /><span className={s.sr}>General settings</span></button>
-      <button className={s.search} onClick={() => setModal("commands")}><Search /> Commands <kbd>Ctrl K</kbd></button>
-      <button aria-label="Toggle panel" aria-expanded={visible("Panel")} onClick={() => toggle("Panel")}><PanelBottom /></button>
-      <button aria-label="Toggle inspector" aria-expanded={visible("Inspector")} onClick={() => toggle("Inspector")}><PanelRight /></button>
+      <button type="button" aria-label="General settings" title="General settings" onClick={() => openTool("Settings")}><Settings /><span className={s.sr}>General settings</span></button>
+      <button type="button" className={s.search} onClick={() => setModal("commands")}><Search /> Commands <kbd>Ctrl K</kbd></button>
+      <button type="button" aria-label="Global search" onClick={() => setModal("Global search")}><Search /></button>
+      <button type="button" aria-label="Notifications" onClick={() => setModal("Notifications")}><Bell /></button>
+      <button type="button" aria-label="Toggle panel" aria-expanded={visible("Panel")} onClick={() => toggle("Panel")}><PanelBottom /></button>
+      <button type="button" aria-label="Toggle inspector" aria-expanded={visible("Inspector")} onClick={() => toggle("Inspector")}><PanelRight /></button>
     </header>
     <div className={s.body}>
       <nav>
-        <button aria-label="Toggle sidebar" aria-expanded={visible("Sidebar")} onClick={() => toggle("Sidebar")}><PanelLeft /></button>
-        <button aria-label="New workflow" onClick={() => open(create())}><FilePlus2 /></button>
-        <button aria-label="Keyboard shortcuts" onClick={() => openTool("Shortcuts")}><Keyboard /></button>
+        <button type="button" aria-label="Toggle sidebar" aria-expanded={visible("Sidebar")} onClick={() => toggle("Sidebar")}><PanelLeft /></button>
+        <button type="button" aria-label="New workflow" onClick={() => open(create())}><FilePlus2 /></button>
+        <button type="button" aria-label="Keyboard shortcuts" onClick={() => openTool("Shortcuts")}><Keyboard /></button>
       </nav>
       {pane("Sidebar", <>
         <h2>Workflows</h2>
-        <Explorer {...{ workspace, store, open }} />
+        <Explorer key={workspace.instance} {...{ workspace, store, open }} />
         <div className={s.documents}>
-          {tabs.map(tab => <button key={tab.id} onClick={() => open(tab.id)}>{tab.title}</button>)}
+          {tabs.map(tab => <button type="button" key={tab.id} onClick={() => open(tab.id)}>{tab.title}</button>)}
         </div>
         {!tabs.length && !workspace.files.data?.length && <p>No workflows</p>}
       </>)}
@@ -155,14 +160,14 @@ function Session({ workspace, status, grid, settings }: {
           {items.map(item => {
             const tab = tabs.find(t => t.id === item.id);
             return <div key={item.id} className={s.row}>
-              <button role="tab" aria-selected={pathname === "/" + item.id}
+              <button type="button" role="tab" aria-selected={pathname === "/" + item.id}
                 ref={node => {
                   if (pathname === "/" + item.id) node?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
                 }}
                 onClick={() => open(item.id)}>
-                {item.title}{tab?.draft && <span aria-label="Unsaved">●</span>}
+                {item.title}{tab?.draft && <span role="img" aria-label="Unsaved">●</span>}
               </button>
-              <button aria-label={"Close " + item.title} onClick={() => tab?.draft ? setModal(tab) : close(item.id)}><X /></button>
+              <button type="button" aria-label={"Close " + item.title} onClick={() => tab?.draft ? setModal(tab) : close(item.id)}><X /></button>
             </div>;
           })}
         </div>
@@ -170,23 +175,25 @@ function Session({ workspace, status, grid, settings }: {
           {active ? <Editor key={active.id} tab={active} edit={edit} draft={files[active.file]} update={update} /> :
             pathname === "/Settings" ? settings :
             pathname === "/Shortcuts" ? <div><h1>Keyboard shortcuts</h1><Commands commands={commands} execute={execute} /></div> :
-            <div className={s.welcome}><Boxes /><h1>Welcome to Amida</h1>{!workspace.projects.data?.length && <p>No projects yet</p>}
+            <div className={s.welcome}><Boxes /><h1>Welcome to Amida</h1><p>No projects yet</p>
               <Button primary onClick={() => open(create())}>Create workflow</Button></div>}
         </main>
         {pane("Panel", <>
           <div className={s.row}>{["Logs", "Output", "Problems"].map(name =>
-            <button key={name} aria-pressed={name === channel} onClick={() => setChannel(name)}>{name}</button>)}</div>
+            <button type="button" key={name} aria-pressed={name === channel} onClick={() => setChannel(name)}>{name}</button>)}</div>
           <p>{channel === "Logs" ? "Connection · " + status : "No " + channel.toLowerCase()}</p>
           {channel === "Logs" && workspace.lastRun && <p>{workspace.lastRun}</p>}
         </>)}
       </div>
       {pane("Inspector", <><h2>Inspector</h2><p>{active?.selection ?? "Nothing selected"}</p>
-        {active && <Inspector key={active.id} tab={active} {...{ workspace, store, open }} />}</>)}
+        {active && !active.target && <Inspector key={workspace.instance + active.id} tab={active} {...{ workspace, store, open }} />}</>)}
     </div>
     <footer><span>{status}</span>{active && <span>{active.x}, {active.y} · {active.zoom}%</span>}</footer>
+    <Navigation show={modal === "Global search" || modal === "Notifications" ? modal : undefined}
+      close={() => setModal(undefined)} open={target => { setModal(undefined); open(visit(target)); }} />
     {modal === "commands" ? <Modal title="Command palette" close={() => setModal(undefined)}>
       <Commands commands={commands} execute={execute} />
-    </Modal> : modal && <Modal title={"Discard changes to " + modal.title + "?"} close={() => setModal(undefined)}>
+    </Modal> : typeof modal === "object" && <Modal title={"Discard changes to " + modal.title + "?"} close={() => setModal(undefined)}>
       <p>Your unsaved draft will be lost.</p>
       <div className={s.row}><Button onClick={() => setModal(undefined)}>Cancel</Button>
         <Button primary onClick={() => close(modal.id)}>Discard</Button></div>

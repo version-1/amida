@@ -19,7 +19,7 @@ export function Modal({ title, close, children }: {
     <dialog ref={ref} aria-label={title} onCancel={close}>
       <div className={s.row}>
         <h2>{title}</h2>
-        <button aria-label="Close dialog" onClick={close}><X /></button>
+        <button type="button" aria-label="Close dialog" onClick={close}><X /></button>
       </div>
       {children}
     </dialog>
@@ -47,7 +47,7 @@ export function Commands({ commands, execute }: {
         }} />
       {!matches.length && <p>No commands found</p>}
       {matches.map((command, i) => (
-        <button key={command.name} data-current={i === index}
+        <button type="button" key={command.name} data-current={i === index}
           onClick={() => execute(command)}>
           {command.name}<kbd>{command.key}</kbd>
         </button>

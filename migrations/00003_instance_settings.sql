@@ -1,0 +1,11 @@
+-- +goose Up
+ALTER TABLE instances ADD COLUMN trusted INTEGER NOT NULL DEFAULT 0 CHECK (trusted IN (0, 1));
+ALTER TABLE instances ADD COLUMN model TEXT NOT NULL DEFAULT '';
+ALTER TABLE instances ADD COLUMN effort TEXT NOT NULL DEFAULT '';
+ALTER TABLE instances ADD COLUMN opened INTEGER NOT NULL DEFAULT 0;
+
+-- +goose Down
+ALTER TABLE instances DROP COLUMN opened;
+ALTER TABLE instances DROP COLUMN effort;
+ALTER TABLE instances DROP COLUMN model;
+ALTER TABLE instances DROP COLUMN trusted;

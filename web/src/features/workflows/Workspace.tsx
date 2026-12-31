@@ -12,8 +12,10 @@ const key = (instance: string, path: string) => ["file", instance, path];
 
 export function useWorkspace() {
   const [cache] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     cache.mount();
+    setReady(true);
     return () => cache.unmount();
   }, [cache]);
   const [instance, select] = useState(() => sessionStorage.getItem("amida:instance") ?? "");
@@ -36,14 +38,15 @@ export function useWorkspace() {
     runNotifications.addEventListener("run", notify);
     return () => runNotifications.removeEventListener("run", notify);
   }, []);
-  const projects = useQuery({ queryKey: ["projects"], queryFn: recent }, cache);
-  const files = useQuery({ queryKey: ["files", instance], queryFn: () => list(instance), enabled: !!instance }, cache);
+  const projects = useQuery({ queryKey: ["projects"], queryFn: recent, enabled: ready }, cache);
+  const files = useQuery({ queryKey: ["files", instance], queryFn: () => list(instance), enabled: ready && !!instance }, cache);
   function choose(id: string) {
     if (!instance && id) {
       const target = editor(id);
       const { tabs, files, remove } = store.getState();
       const active = sessionStorage.getItem("amida:active:");
       for (const tab of tabs) {
+        if (tab.target) continue;
         const draft = files[tab.file];
         const next = target.getState().create();
         target.getState().update(next, draft);

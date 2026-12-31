@@ -1,3 +1,4 @@
+import type { Destination } from "../navigation/Navigation";
 import { createStore } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { blank, inspect, type Draft, type Snapshot, type Location } from "../workflows/definition";
@@ -7,6 +8,8 @@ export type DocumentTab = {
   title: string;
   file: string;
   location: Location;
+  target?: Destination;
+  draft?: boolean;
   selection: string;
   zoom: number;
   x: number;
@@ -24,6 +27,7 @@ type Editor = {
   openTab: (file: string, title: string, location: Location) => string;
   edit: (id: string, patch: Partial<Pick<DocumentTab, "selection" | "x" | "y" | "zoom">>) => void;
   update: (file: string, draft: Draft) => void;
+  visit: (target: Destination) => string;
   remove: (id: string) => void;
 };
 
@@ -54,7 +58,22 @@ export function createEditor(instance = "") {
       return id;
     },
     update(file, draft) {
-      set(state => ({ files: { ...state.files, [file]: draft } }));
+      set(state => ({ files: { ...state.files, [file]: draft },
+        tabs: state.tabs.map(t => t.file === file ? { ...t, draft: dirty(draft) } : t),
+      }));
+    },
+    visit(target) {
+      const { instance, kind, id: key, name } = target;
+      const id = encodeURIComponent(JSON.stringify([instance, kind, key]));
+      const previous = get().tabs.find(tab => tab.id === id);
+      if (previous) {
+        set(state => ({ tabs: state.tabs.map(t => t.id === id ? { ...t, target } : t) }));
+      } else {
+        const tab = { id, target, title: kind + " · " + name, file: id, location: [], selection: "Workflow",
+          zoom: 100, x: 0, y: 0 };
+        set(state => ({ tabs: [...state.tabs, tab], files: { ...state.files, [id]: blank(name) } }));
+      }
+      return id;
     },
     edit(id, patch) {
       set(state => ({ tabs: state.tabs.map(tab => tab.id === id ? { ...tab, ...patch } : tab) }));
