@@ -256,7 +256,7 @@ type UpdateProjectFileParams struct {
 
 // StreamRunEventsParams defines parameters for StreamRunEvents.
 type StreamRunEventsParams struct {
-	// LastEventID Resume strictly after this position.
+	// LastEventID Resume strictly after the snapshot position or last applied event ID. Defaults to zero.
 	LastEventID *EventPosition `json:"Last-Event-ID,omitempty"`
 }
 
@@ -316,6 +316,9 @@ type ServerInterface interface {
 
 	// (GET /api/v1/health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
+
+	// (GET /api/v1/logs/{id}/{eventId})
+	GetRunLog(w http.ResponseWriter, r *http.Request, id RunId, eventId EventId)
 
 	// (GET /api/v1/navigation/{instance})
 	GetNavigation(w http.ResponseWriter, r *http.Request, instance openapi_types.UUID, params GetNavigationParams)
@@ -409,6 +412,11 @@ func (_ Unimplemented) RestartCodex(w http.ResponseWriter, r *http.Request) {
 
 // (GET /api/v1/health)
 func (_ Unimplemented) GetHealth(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/logs/{id}/{eventId})
+func (_ Unimplemented) GetRunLog(w http.ResponseWriter, r *http.Request, id RunId, eventId EventId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -658,6 +666,48 @@ func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHealth(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRunLog operation middleware
+func (siw *ServerInterfaceWrapper) GetRunLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", chi.URLParam(r, "eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRunLog(w, r, id, eventId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1500,6 +1550,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/health", wrapper.GetHealth)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/logs/{id}/{eventId}", wrapper.GetRunLog)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/navigation/{instance}", wrapper.GetNavigation)

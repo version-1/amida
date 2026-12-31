@@ -109,7 +109,5 @@ func (s server) CancelRun(w http.ResponseWriter, r *http.Request, id RunId) {
 	}
 }
 func (s server) StreamRunEvents(w http.ResponseWriter, r *http.Request, id RunId, _ StreamRunEventsParams) {
-	if RequireResource(s.run, id, w, r) {
-		unavailable(w)
-	}
+	s.streamEvents(w, r, id)
 }

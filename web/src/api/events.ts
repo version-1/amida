@@ -37,7 +37,6 @@ export function readRunEvents(
             throw new Error("Run or event ID mismatch");
           }
           controller.enqueue(event);
-          runNotifications.dispatchEvent(new CustomEvent("run", { detail: event }));
         },
       }),
     );

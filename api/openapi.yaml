@@ -300,14 +300,40 @@ paths:
         - $ref: '#/components/parameters/RunId'
         - name: Last-Event-ID
           in: header
-          description: Resume strictly after this position.
+          description: Resume strictly after the snapshot position or last applied event ID. Defaults to zero.
           schema: { $ref: '#/components/schemas/EventPosition' }
       responses:
         '200':
-          description: Each SSE data field contains a JSON RunEvent. The SSE id is its eventId.
+          description: Each SSE data field contains a JSON RunEvent. The SSE id is its eventId. Log events carry an empty payload. Use getRunLog to read their text.
           content:
             text/event-stream:
               schema: { $ref: '#/components/schemas/RunEvent' }
+        '409':
+          description: Cursor unavailable. Retrieve a fresh Run snapshot before subscribing again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/logs/{id}/{eventId}:
+    get:
+      operationId: getRunLog
+      description: Read the masked text of a log event in the authorized Run.
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - name: eventId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/EventId' }
+      responses:
+        '200':
+          description: Log text omitted from the event stream.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text]
+                properties:
+                  text: { type: string }
         default: { $ref: '#/components/responses/Error' }
   /api/v1/projects/{instanceId}/files:
     get:

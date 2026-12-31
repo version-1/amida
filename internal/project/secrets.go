@@ -46,6 +46,14 @@ type Secrets struct {
 	mask *Mask
 }
 
+// OutputMask shares the daemon's redaction rules with API responses.
+func (s *Secrets) OutputMask() *Mask {
+	if s == nil || s.mask == nil {
+		return new(Mask)
+	}
+	return s.mask
+}
+
 func NewSecrets(home string, keys Keychain, mask *Mask) *Secrets {
 	return &Secrets{dir: filepath.Join(home, "secrets"), keys: keys, mask: mask}
 }
