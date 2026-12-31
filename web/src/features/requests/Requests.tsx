@@ -193,10 +193,10 @@ function Dialog({
       });
     return () => controller.abort();
   }, [run, item.kind, item.requestId]);
-  const stopped = item.kind === "recovery" && item.stopped;
+  const canRetry = item.kind === "recovery" && !item.retryBlocked;
   useEffect(() => {
-    if (!enabled || !stopped) confirm(false);
-  }, [enabled, stopped]);
+    if (!enabled || !canRetry) confirm(false);
+  }, [enabled, canRetry]);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
@@ -254,7 +254,7 @@ function Dialog({
           ))
         ) : item.kind === "recovery" ? (
           <>
-            {stopped ? (
+            {canRetry ? (
               <label>
                 <input
                   type="checkbox"
@@ -264,13 +264,11 @@ function Dialog({
                 I have reviewed the previous turn and its possible side effects.
               </label>
             ) : (
-              <p>
-                Retry unavailable until the previous turn is confirmed stopped.
-              </p>
+              <p>{item.retryBlocked}</p>
             )}
             <button
               type="button"
-              disabled={!stopped || !confirmed}
+              disabled={!canRetry || !confirmed}
               onClick={() => submit("retry")}
             >
               Retry

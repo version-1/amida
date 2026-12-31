@@ -16,7 +16,9 @@ const recovery = {
 };
 async function open(
   page: Page,
-  item: typeof human | (typeof recovery & { stopped: boolean }),
+  item:
+    | typeof human
+    | (typeof recovery & { stopped: boolean; inputUnavailable?: boolean }),
   status: number | (() => Promise<number>) = 204,
 ) {
   const deadline = new Date(Date.now() + 60000).toISOString();
@@ -122,6 +124,7 @@ async function open(
                 history: [item.history],
                 diff: item.diff,
                 stopped: item.stopped,
+                inputUnavailable: item.inputUnavailable,
               },
             })
           : r.fulfill({ status: 404 });
@@ -282,6 +285,19 @@ test("unknown turn cannot retry and a stale history entry cannot reopen it", asy
   await expect(dialog).toBeHidden();
   await expect(trigger).toHaveCount(0);
   expect(state.posts).toEqual([]);
+});
+test("a stopped turn without its input cannot retry", async ({ page }) => {
+  const { dialog, state } = await open(
+    page,
+    { ...recovery, stopped: true, inputUnavailable: true },
+    202,
+  );
+  await expect(dialog).toContainText("original input is unavailable");
+  await expect(dialog.getByRole("button", { name: "Retry" })).toBeDisabled();
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  expect(state.posts).toEqual([{ decision: "cancel" }]);
 });
 for (const action of ["Retry", "Fail", "Cancel"]) {
   test("recovery " + action, async ({ page }) => {

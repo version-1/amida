@@ -20,7 +20,7 @@ const request = z.discriminatedUnion("kind", [
     turnId: z.string(),
     diff: z.string(),
     history: z.string().optional(),
-    stopped: z.boolean().default(false),
+    retryBlocked: z.string(),
   }),
 ]);
 export type Pending = z.infer<typeof request>;
@@ -33,7 +33,7 @@ function body(item: Pending, value: string) {
       if (
         value === "cancel" ||
         value === "fail" ||
-        (value === "retry" && item.stopped)
+        (value === "retry" && !item.retryBlocked)
       )
         return { decision: value };
       break;
@@ -85,6 +85,7 @@ const evidence = z.object({
   threadId: z.string().min(1),
   turnId: z.string(),
   stopped: z.boolean(),
+  inputUnavailable: z.boolean().optional(),
   diff: z.string(),
   history: z.array(z.string()),
   decision: z.string().optional(),
@@ -112,7 +113,11 @@ async function recoveries(run: string, signal: AbortSignal) {
           "The outcome of the previous turn is unknown. Retrying may repeat external changes.",
         threadId: data.threadId,
         turnId: data.turnId,
-        stopped: data.stopped && !!data.turnId,
+        retryBlocked: data.inputUnavailable
+          ? "Retry unavailable because the original input is unavailable."
+          : !data.stopped || !data.turnId
+            ? "Retry unavailable until the previous turn is confirmed stopped."
+            : "",
         diff: data.diff,
         history: data.history.join("\n"),
       });
