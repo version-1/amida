@@ -1,12 +1,13 @@
 package api
 
 import (
-	"encoding/json"
+	json "encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
 
 	"github.com/google/uuid"
+	"github.com/version-1/amida/internal/action"
 	"github.com/version-1/amida/internal/engine"
 	"github.com/version-1/amida/internal/workflow"
 )
@@ -42,32 +43,29 @@ func (s server) ListHumanRequests(w http.ResponseWriter, r *http.Request, id Run
 	}
 	list := make([]HumanRequest, 0, len(items))
 	for _, item := range items {
-		list = append(list, HumanRequest{RequestId: item.ID, NodeId: item.NodeID, Prompt: item.Prompt, Deadline: item.Deadline})
+		var input *HumanInput
+		if item.Input != nil {
+			input = &HumanInput{Type: HumanInputType(item.Input.Type), MaxLength: item.Input.MaxLength}
+		}
+		list = append(list, HumanRequest{Input: input, RequestId: item.ID, NodeId: item.NodeID, Prompt: item.Prompt, Deadline: item.Deadline})
 	}
 	writeJSON(w, http.StatusOK, list)
 }
 
-// Read exactly one boolean field. Struct decoding would also accept
-// duplicate keys, case variants and null.
-func approval(body io.Reader) (bool, error) {
-	d := json.NewDecoder(body)
-	for _, want := range []any{json.Delim('{'), "approved"} {
-		if tok, err := d.Token(); err != nil || tok != want {
-			return false, workflow.ErrInvalid
-		}
+// JSON v2 rejects duplicate names, invalid UTF-8 and unpaired surrogates.
+// A single map entry also rules out mixed answers and extra fields.
+func humanResponse(body io.Reader) (action.HumanResponse, error) {
+	var fields map[string]any
+	if err := json.UnmarshalRead(body, &fields); err != nil || len(fields) != 1 {
+		return action.HumanResponse{}, workflow.ErrInvalid
 	}
-	tok, err := d.Token()
-	approved, ok := tok.(bool)
-	if err != nil || !ok {
-		return false, workflow.ErrInvalid
+	if approved, ok := fields["approved"].(bool); ok {
+		return action.HumanResponse{Approved: &approved}, nil
 	}
-	if tok, err = d.Token(); err != nil || tok != json.Delim('}') {
-		return false, workflow.ErrInvalid
+	if value, ok := fields["value"].(string); ok {
+		return action.HumanResponse{Value: &value}, nil
 	}
-	if _, err = d.Token(); err != io.EOF {
-		return false, workflow.ErrInvalid
-	}
-	return approved, nil
+	return action.HumanResponse{}, workflow.ErrInvalid
 }
 
 func (s server) RespondHuman(w http.ResponseWriter, r *http.Request, id RunId, requestID uuid.UUID) {
@@ -75,7 +73,8 @@ func (s server) RespondHuman(w http.ResponseWriter, r *http.Request, id RunId, r
 	if run == nil {
 		return
 	}
-	approved, err := approval(http.MaxBytesReader(w, r.Body, 4096))
+	// Allow 1024 code points even when escaped as surrogate pairs.
+	response, err := humanResponse(http.MaxBytesReader(w, r.Body, 16<<10))
 	if err != nil {
 		humanError(w, err)
 		return
@@ -84,7 +83,7 @@ func (s server) RespondHuman(w http.ResponseWriter, r *http.Request, id RunId, r
 		humanError(w, engine.ErrNotPending)
 		return
 	}
-	if err = run.Inbox.Respond(r.Context(), requestID, approved); err != nil {
+	if err = run.Inbox.Reply(r.Context(), requestID, response); err != nil {
 		humanError(w, err)
 		return
 	}

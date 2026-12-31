@@ -10,7 +10,18 @@ const turn = base.extend({
   turnId: z.string().min(1),
 });
 const request = z.discriminatedUnion("kind", [
-  base.extend({ kind: z.literal("human").optional() }).strict(),
+  base
+    .extend({
+      kind: z.literal("human").optional(),
+      input: z
+        .object({
+          type: z.literal("text"),
+          maxLength: z.number().int().min(1).max(1024),
+        })
+        .strict()
+        .optional(),
+    })
+    .strict(),
   turn.extend({
     kind: z.literal("approval"),
     choices: z.array(z.string().min(1)).nonempty(),
@@ -24,6 +35,13 @@ const request = z.discriminatedUnion("kind", [
   }),
 ]);
 export type Pending = z.infer<typeof request>;
+export function validText(value: string, limit: number) {
+  return (
+    /\P{White_Space}/u.test(value) &&
+    !/\p{Surrogate}/u.test(value) &&
+    Array.from(value).length <= limit
+  );
+}
 function body(item: Pending, value: string) {
   switch (item.kind) {
     case "approval":
@@ -38,6 +56,10 @@ function body(item: Pending, value: string) {
         return { decision: value };
       break;
     default:
+      if (item.input) {
+        if (validText(value, item.input.maxLength)) return { value };
+        break;
+      }
       if (value === "true" || value === "false")
         return { approved: value === "true" };
   }

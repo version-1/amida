@@ -157,14 +157,17 @@ func AddCommands(root *cobra.Command, port *uint16) {
 			return outcome(r.Status)
 		})
 	}
-	human := &cobra.Command{Use: "human", Short: "List and respond to approval requests"}
+	human := &cobra.Command{Use: "human", Short: "List and respond to Human requests"}
 	root.AddCommand(human)
-	add(human, "list RUN", "List pending approvals", true, func(s *session, args []string) error {
-		return s.human(args, false)
+	add(human, "list RUN", "List pending Human requests", true, func(s *session, args []string) error {
+		return s.human(args, nil)
+	})
+	add(human, "answer RUN REQUEST TEXT", "Submit a required text answer", true, func(s *session, args []string) error {
+		return s.human(args, api.HumanValue{Value: args[2]})
 	})
 	for _, verb := range []string{"approve", "reject"} {
 		add(human, verb+" RUN REQUEST", "Respond to an approval request", true, func(s *session, args []string) error {
-			return s.human(args, verb == "approve")
+			return s.human(args, api.HumanDecision{Approved: verb == "approve"})
 		})
 	}
 	add(artifact, "list", "List artifact IDs and their run IDs", true, func(s *session, _ []string) error {

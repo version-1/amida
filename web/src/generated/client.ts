@@ -169,11 +169,43 @@ export interface Artifact {
   inputIds: string[];
 }
 
+export interface HumanDecision {
+  approved: boolean;
+}
+
+export interface HumanValue {
+  /**
+   * Must contain a non-whitespace character and fit input.maxLength Unicode code points. Preserved verbatim.
+   * @minLength 1
+   * @maxLength 1024
+   * @pattern [^\u0009-\u000D\u0020\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]
+   */
+  value: string;
+}
+
+export type HumanInputType =
+  (typeof HumanInputType)[keyof typeof HumanInputType];
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const HumanInputType = {
+  text: "text",
+} as const;
+
+export interface HumanInput {
+  type: HumanInputType;
+  /**
+   * @minimum 1
+   * @maximum 1024
+   */
+  maxLength: number;
+}
+
 export interface HumanRequest {
   requestId: string;
   nodeId: string;
   /** @minLength 1 */
   prompt: string;
+  input?: HumanInput;
   deadline?: string;
 }
 
@@ -414,9 +446,10 @@ export type GetHealth200 = {
   status: GetHealth200Status;
 };
 
-export type RespondHumanBody = {
-  approved: boolean;
-};
+/**
+ * Send approved when input is absent, otherwise value. Invalid replies leave the request pending.
+ */
+export type RespondHumanBody = HumanDecision | HumanValue;
 
 export type StartRunBodyInput = { [key: string]: unknown };
 

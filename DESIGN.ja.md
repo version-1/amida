@@ -112,7 +112,7 @@ Linear の控えめな視覚表現、VS Code のペイン構成、Figma のキ�
 | R04 | [Agent Conversation](docs/design/media/chat.png) | Tab | Turn ごとの会話とツール操作を確認 |
 | R05 | [Execution Logs](docs/design/media/run.png) | Bottom panel | 選択した Run のイベントを時刻順に確認 |
 | R06 | [Approval Request](docs/design/media/wait.png) | Dialog | 依頼された操作と実行元を確認して応答 |
-| R07 | Human Input | Dialog | Human Action の応答を検証し送信 |
+| R07 | Human Input | Dialog | 入力指定があれば必須のテキスト欄と文字数上限を表示し、なければ承認・却下を選択する |
 | R08 | Manual Recovery | Dialog | 結果不明の処理を確認し Retry・Fail・Cancel を選択 |
 
 ### Artifact

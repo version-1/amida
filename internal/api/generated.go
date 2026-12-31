@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -48,6 +49,11 @@ const (
 	FileEntryKindMarkdown FileEntryKind = "markdown"
 	FileEntryKindSchema   FileEntryKind = "schema"
 	FileEntryKindWorkflow FileEntryKind = "workflow"
+)
+
+// Defines values for HumanInputType.
+const (
+	Text HumanInputType = "text"
 )
 
 // Defines values for NavigationTargetKind.
@@ -193,12 +199,33 @@ type FileEntry struct {
 // FileEntryKind defines model for FileEntry.Kind.
 type FileEntryKind string
 
+// HumanDecision defines model for HumanDecision.
+type HumanDecision struct {
+	Approved bool `json:"approved"`
+}
+
+// HumanInput defines model for HumanInput.
+type HumanInput struct {
+	MaxLength int            `json:"maxLength"`
+	Type      HumanInputType `json:"type"`
+}
+
+// HumanInputType defines model for HumanInput.Type.
+type HumanInputType string
+
 // HumanRequest defines model for HumanRequest.
 type HumanRequest struct {
 	Deadline  *time.Time         `json:"deadline,omitempty"`
+	Input     *HumanInput        `json:"input,omitempty"`
 	NodeId    string             `json:"nodeId"`
 	Prompt    string             `json:"prompt"`
 	RequestId openapi_types.UUID `json:"requestId"`
+}
+
+// HumanValue defines model for HumanValue.
+type HumanValue struct {
+	// Value Must contain a non-whitespace character and fit input.maxLength Unicode code points. Preserved verbatim.
+	Value string `json:"value"`
 }
 
 // NavigationTarget defines model for NavigationTarget.
@@ -361,7 +388,7 @@ type UpdateProjectFileParams struct {
 
 // RespondHumanJSONBody defines parameters for RespondHuman.
 type RespondHumanJSONBody struct {
-	Approved bool `json:"approved"`
+	union json.RawMessage
 }
 
 // StreamRunEventsParams defines parameters for StreamRunEvents.

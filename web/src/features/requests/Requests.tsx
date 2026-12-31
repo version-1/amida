@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { attemptLog, list, respond, type Pending, type Source } from "./api";
+import {
+  attemptLog,
+  list,
+  respond,
+  validText,
+  type Pending,
+  type Source,
+} from "./api";
 import s from "./Requests.module.css";
 type Props = {
   run: string;
@@ -287,19 +294,40 @@ function Dialog({
               submit(value);
             }}
           >
-            <label>
-              Decision{" "}
-              <select
-                required
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-              >
-                <option value="">Choose an answer</option>
-                <option value="true">Approve</option>
-                <option value="false">Reject</option>
-              </select>
-            </label>
-            <button type="submit">Submit</button>
+            {item.input ? (
+              <label>
+                Answer (required, up to {item.input.maxLength} characters)
+                <textarea
+                  required
+                  rows={3}
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                />
+                <small>
+                  {Array.from(value).length} / {item.input.maxLength} · Include
+                  a non-whitespace character.
+                </small>
+              </label>
+            ) : (
+              <label>
+                Decision{" "}
+                <select
+                  required
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                >
+                  <option value="">Choose an answer</option>
+                  <option value="true">Approve</option>
+                  <option value="false">Reject</option>
+                </select>
+              </label>
+            )}
+            <button
+              type="submit"
+              disabled={item.input && !validText(value, item.input.maxLength)}
+            >
+              Submit
+            </button>
           </form>
         )}
       </fieldset>

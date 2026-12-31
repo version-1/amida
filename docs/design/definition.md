@@ -18,7 +18,7 @@ The [review YAML](../../schemas/test/review.yaml) shows every Action and a join.
 | `agent` | Require exactly one of `prompt` and `prompt_file`, plus Node `output`. Follow the [Agent contract](../architecture/codex/agent-action.md) |
 | `command` | Run `command` with each element of `args` as a separate argument |
 | `http` | Set `method` and an absolute HTTP(S) `url` |
-| `human` | Wait for a response to `prompt`. A rejection is a successful response |
+| `human` | Wait for approval or rejection of `prompt`. Set `input` to request a [text response](node.md#human-responses) |
 | `graph` | Embed a Graph in `inline` or reference it via `shared`. Inherit the Workspace by default |
 
 Resolve the path in `shared: {path: graphs/review/graph.yaml, version: v1}` under the Project’s `.amida/`. The resolved file must stay within that directory and satisfy `$defs.graph`. Require a version. If a pinned version such as `v1` is missing, refuse to start. Only explicit `latest` selects the newest version at run start. Snapshot all content recursively and reuse it across iterations and resumes. Resolve prompts and external schemas relative to their defining file.
