@@ -1,3 +1,4 @@
+import { ExecutionTarget, useExecution } from "../graph/Execution";
 import { fields as editorFields, selected } from "../editors/fields";
 import { analyze } from "../editors/validate";
 import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
@@ -119,7 +120,8 @@ export function Inspector({ workspace, store, open, tab }: Props & { tab: Docume
   const items = editorFields(draft);
   const currentField = selected(items, location);
   const { problems, links } = analyze(items, path, workspace.files.data);
-  const { workflow, children, graph, name, deadline } = inspect(draft, currentField ? [] : location);
+  const { workflow, children, links: edges, graph, name, deadline } = inspect(draft, currentField ? [] : location);
+  const { form, invalid } = useExecution({draft, graph, children, links: edges, selection: currentField ? "" : tab.selection, instance, cache, update: next => update(file, next)});
   const queryKey = key(instance, path);
   const disk = useQuery({
     queryKey, queryFn: ({ signal }) => read(instance, path, signal),
@@ -160,10 +162,13 @@ export function Inspector({ workspace, store, open, tab }: Props & { tab: Docume
     {workflow && <label>Name<input {...input(name)} /></label>}
     <label>Timeout (ms)<input inputMode="numeric" placeholder="No timeout" {...input(deadline)} /></label>
     </>}
+    {!currentField && <ExecutionTarget nodes={children} links={edges} selection={tab.selection}
+      select={selection => store.getState().edit(tab.id, { selection })} />}
+    {form}
     {!base.version ? <label>Workflow file<input placeholder="workflows/example.yaml" value={path} disabled={write.isPending}
       onChange={e => update(file, { ...draft, path: e.target.value })} /></label> : <code>{path}</code>}
     <div>
-      <button type="button" className={s.save} disabled={!!problems.length || !instance || !dirty(draft) || write.isPending || !!conflict}
+      <button type="button" className={s.save} disabled={invalid || !!problems.length || !instance || !dirty(draft) || write.isPending || !!conflict}
         onClick={() => write.mutate(draft)}>Save</button>
       {base.version && <button type="button" onClick={() => disk.refetch()}>Check disk</button>}
     </div>
