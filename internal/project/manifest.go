@@ -31,7 +31,7 @@ func create(path string) error {
 	if err != nil {
 		return ErrManifest
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	if err = root.Mkdir(".amida", 0755); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
@@ -52,7 +52,7 @@ func read(path string) (uuid.UUID, error) {
 	if err != nil {
 		return uuid.Nil, ErrManifest
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	info, err := root.Lstat(manifest)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 65536 {
 		return uuid.Nil, ErrManifest
@@ -61,7 +61,7 @@ func read(path string) (uuid.UUID, error) {
 	if err != nil {
 		return uuid.Nil, ErrManifest
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	dec := yaml.NewDecoder(io.LimitReader(file, 65537))
 	dec.KnownFields(true)
 	var doc struct {
