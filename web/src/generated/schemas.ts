@@ -30,6 +30,76 @@ export const getCodexStatus200Response = zod.object({
   ),
 });
 
+export const listSecrets200ResponseMax = 120;
+
+export const listSecrets200ResponseRegExp = new RegExp(
+  "^[A-Za-z_][A-Za-z0-9_-]*$",
+);
+
+export const listSecrets200ResponseItem = zod
+  .string()
+  .max(listSecrets200ResponseMax)
+  .regex(listSecrets200ResponseRegExp);
+export const listSecrets200Response = zod.array(listSecrets200ResponseItem);
+
+export const listSecretsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const putSecretPathNameMax = 120;
+
+export const putSecretPathNameRegExp = new RegExp("^[A-Za-z_][A-Za-z0-9_-]*$");
+
+export const putSecretParams = zod.object({
+  name: zod.string().max(putSecretPathNameMax).regex(putSecretPathNameRegExp),
+});
+
+export const putSecretBodyValueMax = 2560;
+
+export const putSecretBody = zod.object({
+  value: zod
+    .string()
+    .min(1)
+    .max(putSecretBodyValueMax)
+    .describe("At most 2560 UTF-8 bytes"),
+});
+
+export const putSecretDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const revokeSecretPathNameMax = 120;
+
+export const revokeSecretPathNameRegExp = new RegExp(
+  "^[A-Za-z_][A-Za-z0-9_-]*$",
+);
+
+export const revokeSecretParams = zod.object({
+  name: zod
+    .string()
+    .max(revokeSecretPathNameMax)
+    .regex(revokeSecretPathNameRegExp),
+});
+
+export const revokeSecretDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+/**
+ * Exchange a bearer token at the listener Origin for an HttpOnly session.
+ */
+export const createSession200Response = zod.object({
+  csrfToken: zod.string(),
+});
+
+export const createSessionDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
 export const getNavigationParams = zod.object({
   instance: zod.string().uuid(),
 });
@@ -539,6 +609,54 @@ export const updateProjectFile409Response = zod.object({
 });
 
 export const updateProjectFileDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const listArtifacts200ResponseSizeMin = 0;
+
+export const listArtifacts200ResponseItem = zod.object({
+  id: zod.string().uuid(),
+  name: zod.string(),
+  mediaType: zod.string(),
+  size: zod.number().min(listArtifacts200ResponseSizeMin),
+  runId: zod.string().uuid(),
+  nodeRunId: zod.string(),
+  inputIds: zod.array(zod.string().uuid()),
+});
+export const listArtifacts200Response = zod.array(listArtifacts200ResponseItem);
+
+export const listArtifactsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const getArtifactParams = zod.object({
+  id: zod.string().uuid(),
+});
+
+export const getArtifact200ResponseSizeMin = 0;
+
+export const getArtifact200Response = zod.object({
+  id: zod.string().uuid(),
+  name: zod.string(),
+  mediaType: zod.string(),
+  size: zod.number().min(getArtifact200ResponseSizeMin),
+  runId: zod.string().uuid(),
+  nodeRunId: zod.string(),
+  inputIds: zod.array(zod.string().uuid()),
+});
+
+export const getArtifactDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const downloadArtifactParams = zod.object({
+  id: zod.string().uuid(),
+});
+
+export const downloadArtifactDefaultResponse = zod.object({
   code: zod.string().min(1),
   message: zod.string().min(1),
 });

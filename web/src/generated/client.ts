@@ -4,6 +4,7 @@
  * Amida API
  * OpenAPI spec version: 1.0.0
  */
+import { download } from "../download";
 export type CodexStatusState =
   (typeof CodexStatusState)[keyof typeof CodexStatusState];
 
@@ -98,6 +99,23 @@ export interface NavigationTarget {
   name: string;
   notice?: NavigationTargetNotice;
   approvalId?: string;
+}
+
+/**
+ * @maxLength 120
+ * @pattern ^[A-Za-z_][A-Za-z0-9_-]*$
+ */
+export type SecretRef = string;
+
+export interface Artifact {
+  id: string;
+  name: string;
+  mediaType: string;
+  /** @minimum 0 */
+  size: number;
+  runId: string;
+  nodeRunId: string;
+  inputIds: string[];
 }
 
 /**
@@ -215,6 +233,19 @@ export type RunSnapshotResponse = Run;
  * Request failed (501 for unimplemented operations)
  */
 export type ErrorResponse = ApiError;
+
+export type PutSecretBody = {
+  /**
+   * At most 2560 UTF-8 bytes
+   * @minLength 1
+   * @maxLength 2560
+   */
+  value: string;
+};
+
+export type CreateSession200 = {
+  csrfToken: string;
+};
 
 export type GetNavigationParams = {
   /**
@@ -370,6 +401,186 @@ export const restartCodex = async (
     status: res.status,
     headers: res.headers,
   } as restartCodexResponse;
+};
+
+export type listSecretsResponse200 = {
+  data: SecretRef[];
+  status: 200;
+};
+
+export type listSecretsResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type listSecretsResponseSuccess = listSecretsResponse200 & {
+  headers: Headers;
+};
+export type listSecretsResponseError = listSecretsResponseDefault & {
+  headers: Headers;
+};
+
+export type listSecretsResponse =
+  | listSecretsResponseSuccess
+  | listSecretsResponseError;
+
+export const getListSecretsUrl = () => {
+  return `/api/v1/secrets`;
+};
+
+export const listSecrets = async (
+  options?: RequestInit,
+): Promise<listSecretsResponse> => {
+  const res = await fetch(getListSecretsUrl(), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listSecretsResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listSecretsResponse;
+};
+
+export type putSecretResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type putSecretResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 204>;
+};
+
+export type putSecretResponseSuccess = putSecretResponse204 & {
+  headers: Headers;
+};
+export type putSecretResponseError = putSecretResponseDefault & {
+  headers: Headers;
+};
+
+export type putSecretResponse =
+  | putSecretResponseSuccess
+  | putSecretResponseError;
+
+export const getPutSecretUrl = (name: SecretRef) => {
+  return `/api/v1/secrets/${name}`;
+};
+
+export const putSecret = async (
+  name: SecretRef,
+  putSecretBody: PutSecretBody,
+  options?: RequestInit,
+): Promise<putSecretResponse> => {
+  const res = await fetch(getPutSecretUrl(name), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(putSecretBody),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: putSecretResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as putSecretResponse;
+};
+
+export type revokeSecretResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type revokeSecretResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 204>;
+};
+
+export type revokeSecretResponseSuccess = revokeSecretResponse204 & {
+  headers: Headers;
+};
+export type revokeSecretResponseError = revokeSecretResponseDefault & {
+  headers: Headers;
+};
+
+export type revokeSecretResponse =
+  | revokeSecretResponseSuccess
+  | revokeSecretResponseError;
+
+export const getRevokeSecretUrl = (name: SecretRef) => {
+  return `/api/v1/secrets/${name}`;
+};
+
+export const revokeSecret = async (
+  name: SecretRef,
+  options?: RequestInit,
+): Promise<revokeSecretResponse> => {
+  const res = await fetch(getRevokeSecretUrl(name), {
+    ...options,
+    method: "DELETE",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: revokeSecretResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as revokeSecretResponse;
+};
+
+/**
+ * Exchange a bearer token at the listener Origin for an HttpOnly session.
+ */
+export type createSessionResponse200 = {
+  data: CreateSession200;
+  status: 200;
+};
+
+export type createSessionResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type createSessionResponseSuccess = createSessionResponse200 & {
+  headers: Headers;
+};
+export type createSessionResponseError = createSessionResponseDefault & {
+  headers: Headers;
+};
+
+export type createSessionResponse =
+  | createSessionResponseSuccess
+  | createSessionResponseError;
+
+export const getCreateSessionUrl = () => {
+  return `/api/v1/session`;
+};
+
+export const createSession = async (
+  options?: RequestInit,
+): Promise<createSessionResponse> => {
+  const res = await fetch(getCreateSessionUrl(), {
+    ...options,
+    method: "POST",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createSessionResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as createSessionResponse;
 };
 
 export type getNavigationResponse200 = {
@@ -1163,4 +1374,126 @@ export const updateProjectFile = async (
     status: res.status,
     headers: res.headers,
   } as updateProjectFileResponse;
+};
+
+export type listArtifactsResponse200 = {
+  data: Artifact[];
+  status: 200;
+};
+
+export type listArtifactsResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type listArtifactsResponseSuccess = listArtifactsResponse200 & {
+  headers: Headers;
+};
+export type listArtifactsResponseError = listArtifactsResponseDefault & {
+  headers: Headers;
+};
+
+export type listArtifactsResponse =
+  | listArtifactsResponseSuccess
+  | listArtifactsResponseError;
+
+export const getListArtifactsUrl = () => {
+  return `/api/v1/artifacts`;
+};
+
+export const listArtifacts = async (
+  options?: RequestInit,
+): Promise<listArtifactsResponse> => {
+  const res = await fetch(getListArtifactsUrl(), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listArtifactsResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listArtifactsResponse;
+};
+
+export type getArtifactResponse200 = {
+  data: Artifact;
+  status: 200;
+};
+
+export type getArtifactResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type getArtifactResponseSuccess = getArtifactResponse200 & {
+  headers: Headers;
+};
+export type getArtifactResponseError = getArtifactResponseDefault & {
+  headers: Headers;
+};
+
+export type getArtifactResponse =
+  | getArtifactResponseSuccess
+  | getArtifactResponseError;
+
+export const getGetArtifactUrl = (id: string) => {
+  return `/api/v1/artifacts/${id}`;
+};
+
+export const getArtifact = async (
+  id: string,
+  options?: RequestInit,
+): Promise<getArtifactResponse> => {
+  const res = await fetch(getGetArtifactUrl(id), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getArtifactResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getArtifactResponse;
+};
+
+export type downloadArtifactResponse200 = {
+  data: Blob;
+  status: 200;
+};
+
+export type downloadArtifactResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type downloadArtifactResponseSuccess = downloadArtifactResponse200 & {
+  headers: Headers;
+};
+export type downloadArtifactResponseError = downloadArtifactResponseDefault & {
+  headers: Headers;
+};
+
+export type downloadArtifactResponse =
+  | downloadArtifactResponseSuccess
+  | downloadArtifactResponseError;
+
+export const getDownloadArtifactUrl = (id: string) => {
+  return `/api/v1/artifacts/${id}/content`;
+};
+
+export const downloadArtifact = async (
+  id: string,
+  options?: RequestInit,
+): Promise<downloadArtifactResponse> => {
+  return download<downloadArtifactResponse>(getDownloadArtifactUrl(id), {
+    ...options,
+    method: "GET",
+  });
 };

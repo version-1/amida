@@ -1,17 +1,24 @@
 import { Navigation, RunNotice } from "../navigation/Navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useStore } from "zustand";
 import { Bell, Boxes, FilePlus2, Keyboard, PanelBottom, PanelLeft, PanelRight, Search, Settings, X } from "lucide-react";
 import { Button } from "../../components/Controls";
 import { Commands, Modal, type Command } from "./Commands";
 import { usePanels } from "./Panels";
-import { createEditor, type DocumentTab } from "./store";
+import { dirty as isDirty, type DocumentTab } from "./store";
+import { change, inspect, type Draft } from "../workflows/definition";
+import { Explorer, Inspector, useWorkspace } from "../workflows/Workspace";
 import s from "./Workbench.module.css";
+import { Projects } from "../project/Projects";
+import type { Profile } from "../project/api";
+import { FolderOpen, SlidersHorizontal } from "lucide-react";
 
-function Editor({ tab, edit }: {
+function Editor({ tab, edit, draft, update }: {
+  draft: Draft; update: (file: string, draft: Draft) => void;
   tab: DocumentTab; edit: (id: string, patch: Partial<Omit<DocumentTab, "id" | "title">>) => void;
 }) {
+  const view = inspect(draft, tab.location);
   const { id, x, y, zoom } = tab;
   return <>
     <div className={s.toolbar}>
@@ -37,30 +44,53 @@ function Editor({ tab, edit }: {
         if (e.key === "ArrowUp" || e.key === "ArrowDown") edit(id, { y: y + (e.key === "ArrowUp" ? -10 : 10) });
       }}>
       <div className={s.document} style={{ transform: "translate(" + x + "px," + y + "px) scale(" + zoom / 100 + ")" }}>
-        {tab.title}
+        {tab.target || !view.workflow ? tab.title : view.name.value}
         {tab.target && <small>{tab.target.id} · {tab.target.instance}</small>}
         {tab.target?.kind === "Run" || tab.target?.kind === "Artifact" ?
           (tab.target.notice && <RunNotice target={tab.target} />) :
-          <textarea aria-label="Draft" placeholder="Add a workflow description…" value={tab.draft}
-          onChange={e => edit(id, { draft: e.target.value })} />}
+          <textarea aria-label="Draft" placeholder="Add a workflow description…" hidden={!view.workflow} value={view.description.value}
+          onChange={e => update(tab.file, change(draft, view.description, e.target.value))} />}
       </div>
     </section>
   </>;
 }
 
-export function Workbench({ status, grid, settings }: {
+export function Workbench({ status: daemon, grid, settings, project }: {
   status: string; grid: boolean; settings: ReactNode;
+  project?: { profile?: Profile; select: (p: Profile) => void; connection: string; panel: ReactNode };
 }) {
-  const [store] = useState(createEditor);
-  const { tabs, create, visit, edit, remove } = useStore(store);
+  const { project: context } = arguments[0] as { project?: { profile?: { instanceId: string } } };
+  const workspace = useWorkspace(context?.profile?.instanceId);
+  const { store } = workspace;
+  const { tabs: documents, files, update, create, visit, edit, remove } = useStore(store);
+  const tabs = documents.map(tab => ({ ...tab, draft: isDirty(files[tab.file]) }));
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const position = "amida:active:" + workspace.instance;
+  const restored = useRef("");
+  useEffect(() => {
+    if (restored.current === position) return;
+    restored.current = position;
+    const saved = sessionStorage.getItem(position);
+    if (pathname !== "/Local") navigate("/" + (saved ?? ""), { replace: true });
+  }, [position, pathname, navigate]);
   const active = tabs.find(tab => pathname === "/" + tab.id);
   const [special, setSpecial] = useState<string[]>([]);
-  const [modal, setModal] = useState<"commands" | "Global search" | "Notifications" | DocumentTab>();
+  const [modal, showModal] = useState<"commands" | "Global search" | "Notifications" | DocumentTab>();
+  function setModal(next?: "commands" | "Global search" | "Notifications" | DocumentTab) {
+    if (typeof next === "object" && tabs.some(t => t.file === next.file && t.id !== next.id)) {
+      close(next.id);
+      return;
+    }
+    showModal(next);
+  }
   const { pane, toggle, visible, dismiss } = usePanels();
+  useEffect(() => {
+    if (pathname === "/Local") setSpecial(items => items.includes("Local") ? items : [...items, "Local"]);
+  }, [pathname]);
   const open = (id: string) => {
     dismiss();
+    if (/^\d+$/.test(id)) sessionStorage.setItem(position, id);
     navigate("/" + id);
   };
   function openTool(name: string) {
@@ -81,7 +111,7 @@ export function Workbench({ status, grid, settings }: {
   }
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (modal || e.isComposing || !(e.metaKey || e.ctrlKey)) return;
+      if (modal || document.querySelector("dialog[open]") || e.isComposing || !(e.metaKey || e.ctrlKey)) return;
       const key = "Ctrl+" + (e.altKey ? "Alt+" : "") + (e.shiftKey ? "Shift+" : "") + e.key.toUpperCase();
       const command = commands.find(c => c.key === key);
       if (!command && key !== "Ctrl+Shift+P" && key !== "Ctrl+K") return;
@@ -92,7 +122,7 @@ export function Workbench({ status, grid, settings }: {
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   });
-  const dirty = tabs.some(tab => tab.draft);
+  const dirty = Object.values(files).some(isDirty);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
@@ -109,6 +139,7 @@ export function Workbench({ status, grid, settings }: {
     setModal(undefined);
   }
   const [channel, setChannel] = useState("Logs");
+  const status = [daemon, project?.connection, project?.profile?.path].filter(Boolean).join(" · ");
   return <div className={s.shell}>
     <header>
       <Boxes /><strong>Amida</strong>
@@ -120,17 +151,24 @@ export function Workbench({ status, grid, settings }: {
       <button type="button" aria-label="Toggle inspector" aria-expanded={visible("Inspector")} onClick={() => toggle("Inspector")}><PanelRight /></button>
     </header>
     <div className={s.body}>
+      <div className={s.rail}>
       <nav>
         <button type="button" aria-label="Toggle sidebar" aria-expanded={visible("Sidebar")} onClick={() => toggle("Sidebar")}><PanelLeft /></button>
         <button type="button" aria-label="New workflow" onClick={() => open(create())}><FilePlus2 /></button>
         <button type="button" aria-label="Keyboard shortcuts" onClick={() => openTool("Shortcuts")}><Keyboard /></button>
       </nav>
+      {project && <div className={s.projectTools}>
+        <button type="button" aria-label="Projects" title={project.profile?.path ?? "Projects"} onClick={() => open("")}><FolderOpen /></button>
+        <button type="button" aria-label="Local settings" title="Local settings" onClick={() => openTool("Local")}><SlidersHorizontal /></button>
+      </div>}
+      </div>
       {pane("Sidebar", <>
         <h2>Workflows</h2>
+        <Explorer key={workspace.instance} {...{ workspace, store, open }} />
         <div className={s.documents}>
           {tabs.map(tab => <button type="button" key={tab.id} onClick={() => open(tab.id)}>{tab.title}</button>)}
         </div>
-        {!tabs.length && <p>No workflows</p>}
+        {!tabs.length && !workspace.files.data?.length && <p>No workflows</p>}
       </>)}
       <div className={s.center}>
         <div className={s.tabs} role="tablist" aria-label="Open documents">
@@ -149,9 +187,17 @@ export function Workbench({ status, grid, settings }: {
           })}
         </div>
         <main className={grid ? s.grid : ""}>
-          {active ? <Editor key={active.id} tab={active} edit={edit} /> :
+          {active ? <Editor key={active.id} tab={active} edit={edit} draft={files[active.file]} update={update} /> :
             pathname === "/Settings" ? settings :
             pathname === "/Shortcuts" ? <div><h1>Keyboard shortcuts</h1><Commands commands={commands} execute={execute} /></div> :
+            pathname === "/Local" ? project?.panel :
+            project ? <Projects current={project.profile} settings={() => openTool("Local")}
+              create={() => open(create())} select={next => {
+                if (next.instanceId !== project.profile?.instanceId && store.getState().tabs.some(t => t.draft)
+                  && !window.confirm("Discard unsaved drafts and switch projects?")) return;
+                project.select(next);
+                if (next.instanceId === project.profile?.instanceId) openTool("Local");
+              }} /> :
             <div className={s.welcome}><Boxes /><h1>Welcome to Amida</h1><p>No projects yet</p>
               <Button primary onClick={() => open(create())}>Create workflow</Button></div>}
         </main>
@@ -159,10 +205,11 @@ export function Workbench({ status, grid, settings }: {
           <div className={s.row}>{["Logs", "Output", "Problems"].map(name =>
             <button type="button" key={name} aria-pressed={name === channel} onClick={() => setChannel(name)}>{name}</button>)}</div>
           <p>{channel === "Logs" ? "Connection · " + status : "No " + channel.toLowerCase()}</p>
+          {channel === "Logs" && workspace.lastRun && <p>{workspace.lastRun}</p>}
         </>)}
       </div>
       {pane("Inspector", <><h2>Inspector</h2><p>{active?.selection ?? "Nothing selected"}</p>
-        {active && <p>{active.title} · {active.draft.length} characters</p>}</>)}
+        {active && !active.target && <Inspector key={workspace.instance + active.id} tab={active} {...{ workspace, store, open }} />}</>)}
     </div>
     <footer><span>{status}</span>{active && <span>{active.x}, {active.y} · {active.zoom}%</span>}</footer>
     <Navigation show={modal === "Global search" || modal === "Notifications" ? modal : undefined}

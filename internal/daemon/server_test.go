@@ -1,11 +1,14 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"testing"
 	"testing/fstest"
 
+	"github.com/google/uuid"
+	"github.com/version-1/amida/internal/api"
 	"github.com/version-1/amida/internal/codex"
 )
 
@@ -14,7 +17,7 @@ func TestRoutes(t *testing.T) {
 	app := codex.NewSupervisor()
 	app.Start(t.Context())
 	defer func() { _ = app.Stop() }()
-	h := handler(t.Context(), fstest.MapFS{"index.html": {Data: []byte("home")}}, app)
+	h := handler(t.Context(), app, fstest.MapFS{"index.html": {Data: []byte("home")}}, api.NewAccess("example.com", "token", uuid.New()), Config{OwnsRun: func(context.Context, uuid.UUID, string) bool { return true }})
 	for _, tc := range []struct {
 		method, path string
 		status       int
@@ -32,7 +35,16 @@ func TestRoutes(t *testing.T) {
 		{"GET", "/assets/missing.js", 404},
 	} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		if tc.path == "/api/v1/codex" || tc.path == "/api/v1/codex/restart" {
+			unauth := httptest.NewRecorder()
+			h.ServeHTTP(unauth, req.Clone(t.Context()))
+			if unauth.Code != 401 {
+				t.Errorf("unauthenticated %s: %d", tc.path, unauth.Code)
+			}
+		}
+		req.Header.Set("Authorization", "Bearer token")
+		h.ServeHTTP(rec, req)
 		if rec.Code != tc.status {
 			t.Errorf("%s %s: got %d, want %d", tc.method, tc.path, rec.Code, tc.status)
 		}

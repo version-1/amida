@@ -16,7 +16,10 @@ var (
 	ErrSettings  = errors.New("invalid model or reasoning effort")
 )
 
-type Service struct{ Store *store.Store }
+type Service struct {
+	Store   *store.Store
+	Secrets *Secrets
+}
 
 func (s Service) Create(ctx context.Context, path string) (store.Profile, error) {
 	dir, err := canonical(path)

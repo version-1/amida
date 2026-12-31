@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const advanceRun = `-- name: AdvanceRun :execrows
@@ -56,6 +57,60 @@ func (q *Queries) AppendEvent(ctx context.Context, arg AppendEventParams) error 
 		arg.Payload,
 	)
 	return err
+}
+
+const artifactHistory = `-- name: ArtifactHistory :many
+SELECT a.id, a.run_id, a.node_run_id, a.name, a.media_type, a.size, i.input_id
+FROM artifacts a
+LEFT JOIN artifact_inputs i ON i.instance_id = a.instance_id AND i.artifact_id = a.id
+WHERE a.instance_id = ? AND (?2 IS NULL OR a.id = ?2)
+ORDER BY a.rowid, i.ordinal
+`
+
+type ArtifactHistoryParams struct {
+	InstanceID string
+	ArtifactID interface{}
+}
+
+type ArtifactHistoryRow struct {
+	ID        string
+	RunID     string
+	NodeRunID string
+	Name      string
+	MediaType string
+	Size      int64
+	InputID   sql.NullString
+}
+
+func (q *Queries) ArtifactHistory(ctx context.Context, arg ArtifactHistoryParams) ([]ArtifactHistoryRow, error) {
+	rows, err := q.db.QueryContext(ctx, artifactHistory, arg.InstanceID, arg.ArtifactID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ArtifactHistoryRow
+	for rows.Next() {
+		var i ArtifactHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RunID,
+			&i.NodeRunID,
+			&i.Name,
+			&i.MediaType,
+			&i.Size,
+			&i.InputID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const bindTurn = `-- name: BindTurn :execrows
@@ -184,6 +239,56 @@ func (q *Queries) FinishTurn(ctx context.Context, attemptID string) (int64, erro
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const insertArtifact = `-- name: InsertArtifact :exec
+INSERT INTO artifacts(instance_id, id, run_id, node_run_id, name, media_type, size)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+`
+
+type InsertArtifactParams struct {
+	InstanceID string
+	ID         string
+	RunID      string
+	NodeRunID  string
+	Name       string
+	MediaType  string
+	Size       int64
+}
+
+func (q *Queries) InsertArtifact(ctx context.Context, arg InsertArtifactParams) error {
+	_, err := q.db.ExecContext(ctx, insertArtifact,
+		arg.InstanceID,
+		arg.ID,
+		arg.RunID,
+		arg.NodeRunID,
+		arg.Name,
+		arg.MediaType,
+		arg.Size,
+	)
+	return err
+}
+
+const insertArtifactInput = `-- name: InsertArtifactInput :exec
+INSERT INTO artifact_inputs(instance_id, artifact_id, ordinal, input_id)
+VALUES (?, ?, ?, ?)
+`
+
+type InsertArtifactInputParams struct {
+	InstanceID string
+	ArtifactID string
+	Ordinal    int64
+	InputID    string
+}
+
+func (q *Queries) InsertArtifactInput(ctx context.Context, arg InsertArtifactInputParams) error {
+	_, err := q.db.ExecContext(ctx, insertArtifactInput,
+		arg.InstanceID,
+		arg.ArtifactID,
+		arg.Ordinal,
+		arg.InputID,
+	)
+	return err
 }
 
 const insertInstance = `-- name: InsertInstance :exec

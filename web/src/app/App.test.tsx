@@ -14,12 +14,12 @@ it("opens an empty workspace and checks the daemon", async () => {
   render(<App />);
   screen.getByRole("heading", { name: "Welcome to Amida" });
   screen.getByText("No projects yet");
-  await screen.findByText("Daemon connected");
+  await screen.findByText(/^Daemon connected · /);
   expect(request).toHaveBeenCalledWith("/api/v1/health", expect.anything());
 });
 
 it("shows a connection failure when the daemon is offline", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
   render(<App />);
-  await screen.findByText("Daemon unavailable");
+  await screen.findByText(/^Daemon unavailable · /);
 });

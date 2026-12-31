@@ -14,7 +14,13 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db  *sql.DB
+	dir string
+}
+
+// DataDir is the daemon-owned directory containing this database.
+func (s *Store) DataDir() string { return s.dir }
 
 // Open prepares the daemon's data directory before accepting requests.
 func Open(ctx context.Context, dir string) (*Store, error) {
@@ -41,7 +47,7 @@ func open(ctx context.Context, dir string, files fs.FS) (*Store, error) {
 		_ = conn.Close()
 		return nil, fmt.Errorf("initialize amida.db: %w", err)
 	}
-	return &Store{db: conn}, nil
+	return &Store{db: conn, dir: dir}, nil
 }
 
 func initialize(ctx context.Context, conn *sql.DB, files fs.FS) error {

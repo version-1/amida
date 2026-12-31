@@ -36,6 +36,21 @@ ORDER BY position LIMIT ?;
 -- name: RunPosition :one
 SELECT position FROM runs WHERE instance_id = ? AND id = ?;
 
+-- name: InsertArtifact :exec
+INSERT INTO artifacts(instance_id, id, run_id, node_run_id, name, media_type, size)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- name: InsertArtifactInput :exec
+INSERT INTO artifact_inputs(instance_id, artifact_id, ordinal, input_id)
+VALUES (?, ?, ?, ?);
+
+-- name: ArtifactHistory :many
+SELECT a.id, a.run_id, a.node_run_id, a.name, a.media_type, a.size, i.input_id
+FROM artifacts a
+LEFT JOIN artifact_inputs i ON i.instance_id = a.instance_id AND i.artifact_id = a.id
+WHERE a.instance_id = ? AND (sqlc.narg(artifact_id) IS NULL OR a.id = sqlc.narg(artifact_id))
+ORDER BY a.rowid, i.ordinal;
+
 -- name: FindSession :one
 SELECT * FROM codex_sessions WHERE instance_id = ? AND session_key = ?;
 

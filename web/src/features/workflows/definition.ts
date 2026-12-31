@@ -1,0 +1,61 @@
+import { parseDocument, stringify, isSeq } from "yaml";
+import { z } from "zod";
+
+export type Snapshot = { content: string; version: string };
+export type Draft = { path: string; base: Snapshot; edits: Record<string, string> };
+export type Location = (string | number)[];
+
+export function blank(title: string): Draft {
+  const root = {
+    input: { type: "object" }, output: { type: "object" }, publish: {},
+    start: "review", nodes: [{ id: "review", action: { type: "human", prompt: "Review" } }],
+  };
+  return { path: "", edits: {}, base: { content: stringify({ name: title, root }), version: "" } };
+}
+
+const nodes = z.array(z.object({
+  id: z.string(), action: z.object({
+    inline: z.unknown().optional(),
+    shared: z.object({ path: z.string() }).optional(),
+  }),
+}));
+const timeout = z.string().regex(/^[1-9]\d*$/).refine(value => Number.isSafeInteger(Number(value)));
+
+export function inspect(draft: Draft, location: Location) {
+  const doc = parseDocument(draft.base.content);
+  if (doc.errors.length) throw doc.errors[0];
+  const workflow = doc.has("root") && !location.length;
+  const graph = workflow ? ["root"] : location;
+  const sequence = doc.getIn([...graph, "nodes"], true);
+  if (!isSeq(sequence)) throw Error("Expected graph nodes.");
+  const children = nodes.parse(sequence.toJSON());
+  function field(name: string) {
+    const key = JSON.stringify([...location, name]);
+    const original = String(doc.getIn([...location, name]) ?? "");
+    return { key, original, value: draft.edits[key] ?? original };
+  }
+  return { workflow, children, graph, name: field("name"), description: field("description"), deadline: field("timeout_ms") };
+}
+
+export function change(draft: Draft, field: { key: string; original: string }, value: string) {
+  const edits = { ...draft.edits };
+  if (value === field.original) delete edits[field.key];
+  else edits[field.key] = value;
+  return { ...draft, edits };
+}
+
+export function serialize(draft: Draft) {
+  const doc = parseDocument(draft.base.content);
+  if (doc.errors.length) throw doc.errors[0];
+  for (const [key, value] of Object.entries(draft.edits)) {
+    const path = JSON.parse(key) as Location;
+    const field = path.at(-1);
+    if (field === "name" && !value.trim()) throw Error("Enter a workflow name.");
+    if (!value) doc.deleteIn(path);
+    else if (field === "timeout_ms") {
+      if (!timeout.safeParse(value).success) throw Error("Timeout must be a positive integer in milliseconds.");
+      doc.setIn(path, Number(value));
+    } else doc.setIn(path, value);
+  }
+  return draft.path.endsWith(".json") ? JSON.stringify(doc.toJS(), null, 2) + "\n" : doc.toString();
+}
