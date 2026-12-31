@@ -1,0 +1,106 @@
+.config,
+.history,
+.monitor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.config {
+  padding: 16px;
+}
+.config pre {
+  max-height: 180px;
+  overflow: auto;
+}
+.config textarea,
+.history input {
+  display: block;
+  width: 100%;
+  border: var(--line);
+  border-radius: 6px;
+  padding: 10px;
+  background: var(--sidebar);
+  color: var(--text);
+}
+.config textarea {
+  min-height: 120px;
+  font: 14px monospace;
+  margin-top: 8px;
+}
+.config button {
+  background: var(--accent);
+  color: var(--surface);
+}
+.history {
+  padding: 10px;
+  border-top: var(--line);
+}
+.history button {
+  white-space: normal;
+  text-align: left;
+  justify-content: flex-start;
+}
+.monitor {
+  padding: 24px;
+  background: var(--surface);
+  flex: 1;
+  width: 100%;
+  align-items: flex-start;
+}
+.monitor h1,
+.monitor h2 {
+  margin: 8px 0;
+}
+.monitor small {
+  color: var(--secondary);
+}
+.monitor button {
+  border: var(--line);
+}
+.graph {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  width: 100%;
+  padding: 24px;
+  background: radial-gradient(var(--border) 1px, transparent 1px) 0 0/18px 18px;
+}
+.graph button {
+  background: var(--sidebar);
+  padding: 14px;
+  flex-direction: column;
+  min-width: 120px;
+}
+.graph button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.progress {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 2fr 1fr 2fr;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-bottom: var(--line);
+}
+.progress[data-status="running"] span {
+  color: var(--accent);
+}
+.monitor .graph {
+  height: 280px;
+  flex: none;
+  padding: 0;
+  background: var(--sidebar);
+}
+.graph [class~="react-flow__node"] {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+.graph [class~="react-flow__edges"] svg {
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+}
