@@ -1,5 +1,7 @@
+import { ArtifactList, Preview } from "../artifacts/Artifacts";
+import artifactStyles from "../artifacts/Artifacts.module.css";
 import { History, Launch, Monitor } from "../runs/Runs";
-import { createContext, useCallback, useContext } from "react";
+import { useCallback } from "react";
 import type { Snapshot } from "../runs/api";
 import { Problems, TextEditor } from "../editors/Editor";
 import { fields as editorFields, selected } from "../editors/fields";
@@ -21,19 +23,10 @@ import { Projects } from "../project/Projects";
 import type { Profile } from "../project/api";
 import { FolderOpen, SlidersHorizontal } from "lucide-react";
 
-const RunContext = createContext<{ instance: string; changed: () => void } | null>(null);
-
 function Editor({ tab, edit, draft, update }: {
   draft: Draft; update: (file: string, draft: Draft) => void;
   tab: DocumentTab; edit: (id: string, patch: Partial<Omit<DocumentTab, "id" | "title">>) => void;
 }) {
-  const runs = useContext(RunContext);
-  if (tab.target?.kind === "Run" && runs && tab.target.instance === runs.instance) {
-    return <>
-      <Monitor id={tab.target.id} {...runs} />
-      {tab.target.notice && <RunNotice target={tab.target} />}
-    </>;
-  }
   const view = inspect(draft, tab.location);
   const { id, x, y, zoom } = tab;
   return <>
@@ -167,7 +160,22 @@ export function Workbench({ status: daemon, grid, settings, project }: {
     open(visit({ instance: workspace.instance, kind: "Run", id: run.runId, name: run.runId }));
   }
   const status = [daemon, project?.connection, project?.profile?.path].filter(Boolean).join(" · ");
-  return <RunContext.Provider value={{ instance: workspace.instance, changed }}><div className={s.shell}>
+  const [inspector, setInspector] = useState<HTMLDivElement | null>(null);
+  const [origin, setOrigin] = useState<string>();
+  const [source, setSource] = useState<{run: string; node: string}>();
+  const target = active?.target?.instance === workspace.instance ? active.target : undefined;
+  const artifact = target?.kind === "Artifact" ? target : undefined;
+  const run = target?.kind === "Run" ? target : artifact ? tabs.find(t => t.id === origin)?.target : undefined;
+  function openArtifact(id: string, name: string) {
+    if (target?.kind === "Run") setOrigin(active?.id);
+    setSource(undefined);
+    open(visit({ instance: workspace.instance, kind: "Artifact", id, name }));
+  }
+  function openSource(run: string, node: string) {
+    setSource({run, node});
+    open(visit({ instance: workspace.instance, kind: "Run", id: run, name: run }));
+  }
+  return <div className={s.shell}>
     <header>
       <Boxes /><strong>Amida</strong>
       {draft && <Launch key={workspace.instance + active?.id + draft.base.version} draft={draft} instance={workspace.instance} open={openRun} />}
@@ -191,6 +199,7 @@ export function Workbench({ status: daemon, grid, settings, project }: {
       </div>}
       </div>
       {pane("Sidebar", <>
+        {run && <ArtifactList key={workspace.instance + run.id + revision} run={run.id} open={openArtifact} />}
         <h2>Workflows</h2>
         <Explorer key={workspace.instance} {...{ workspace, store, open }} />
         {(workspace.instance || workspace.projects.isError) &&
@@ -221,7 +230,13 @@ export function Workbench({ status: daemon, grid, settings, project }: {
           })}
         </div>
         <main className={grid && (!active || active.target) ? s.grid : ""}>
-          {active && draft && field ? <TextEditor key={active.id} field={field} jump={jump} problems={problems}
+          {run && <div key={workspace.instance + run.id} className={artifactStyles.run} hidden={!!artifact}>
+            <Monitor id={run.id} instance={workspace.instance} changed={changed}
+              source={!artifact && source?.run === run.id ? source.node : undefined} />
+            {run.notice && <RunNotice target={run} />}
+          </div>}
+          {artifact ? <Preview inspector={inspector} key={active?.id} id={artifact.id} open={openArtifact} source={openSource} /> :
+          run ? null : active && draft && field ? <TextEditor key={active.id} field={field} jump={jump} problems={problems}
             update={value => update(active.file, change(draft, field, value))} /> :
           active && !active.target ? <Canvas key={workspace.instance + ":" + active.id} tab={active} {...{ store, open, grid }} /> :
             active ? <Editor key={active.id} tab={active} edit={edit} draft={files[active.file]} update={update} /> :
@@ -249,7 +264,7 @@ export function Workbench({ status: daemon, grid, settings, project }: {
           {channel === "Logs" && workspace.lastRun && <p>{workspace.lastRun}</p>}
         </>)}
       </div>
-      {pane("Inspector", <><h2>Inspector</h2><p>{active?.selection ?? "Nothing selected"}</p>
+      {pane("Inspector", <><h2>Inspector</h2>{artifact ? <div ref={setInspector} /> : <p>{active?.selection ?? "Nothing selected"}</p>}
         {active && !active.target && <Inspector key={workspace.instance + active.id} tab={active} {...{ workspace, store, open }} />}</>)}
     </div>
     <footer><span>{status}</span>{active && <span>{active.x}, {active.y} · {active.zoom}%</span>}</footer>
@@ -262,5 +277,5 @@ export function Workbench({ status: daemon, grid, settings, project }: {
       <div className={s.row}><Button onClick={() => setModal(undefined)}>Cancel</Button>
         <Button primary onClick={() => close(modal.id)}>Discard</Button></div>
     </Modal>}
-  </div></RunContext.Provider>;
+  </div>;
 }
