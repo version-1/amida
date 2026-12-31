@@ -8,21 +8,34 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/version-1/amida/internal/api"
+	"github.com/version-1/amida/internal/cli"
 	"github.com/version-1/amida/internal/codex"
+	"github.com/version-1/amida/internal/project"
 )
 
-func handler(ctx context.Context, assets fs.FS, app *codex.Supervisor) http.Handler {
+func handler(ctx context.Context, app *codex.Supervisor, assets fs.FS, access *api.Access, config Config) http.Handler {
 	router := chi.NewRouter()
-	api.RegisterWithCodex(router, ctx, app)
+	router.Use(access.Local)
+	api.RegisterWithCodex(router, access, config.OwnsRun, config.Projects, ctx, app)
 	router.Get("/*", http.FileServerFS(assets).ServeHTTP)
 	return router
 }
 
-func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer) (result error) {
+type Config struct {
+	Projects project.Service
+	Dir      string
+	Instance uuid.UUID
+	OwnsRun  api.OwnsResource
+}
+
+func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config Config) (result error) {
 	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		return err
@@ -32,8 +45,27 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer) (result 
 	app.Start(ctx)
 	defer func() { result = errors.Join(result, app.Stop()) }()
 
+	token := cli.NewToken()
+	dir := filepath.Join(config.Dir, "run")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(dir, fmt.Sprintf("%d-*.token", listener.Addr().(*net.TCPAddr).Port))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(file.Name()) }()
+	_, writeErr := file.WriteString(token)
+	if err := file.Close(); err != nil {
+		return err
+	}
+	if writeErr != nil {
+		return writeErr
+	}
+	access := api.NewAccess(listener.Addr().String(), token, config.Instance)
+
 	server := &http.Server{
-		Handler:           handler(ctx, assets, app),
+		Handler:           handler(ctx, app, assets, access, config),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       time.Minute,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
