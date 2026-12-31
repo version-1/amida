@@ -11,6 +11,28 @@ export function readRunEvents(
   response: Response,
   runId: RunId,
 ): ReadableStream<RunEvent> {
+  let lastId = 0;
+  return parseRunEvents(response, runId).pipeThrough(
+    new TransformStream<RunEvent, RunEvent>({
+      transform(event, controller) {
+        if (event.eventId <= lastId) return;
+        lastId = event.eventId;
+        controller.enqueue(event);
+        notifyRun(event);
+      },
+    }),
+  );
+}
+
+export function notifyRun(event: RunEvent) {
+  runNotifications.dispatchEvent(new CustomEvent("run", { detail: event }));
+}
+
+// Reconnecting consumers own their cursor and notify only after applying a frame.
+export function parseRunEvents(
+  response: Response,
+  runId: RunId,
+): ReadableStream<RunEvent> {
   const media = response.headers
     .get("content-type")
     ?.split(";")[0]

@@ -1,4 +1,4 @@
-import { readRunEvents, runNotifications } from "../api/events";
+import { notifyRun, parseRunEvents } from "../api/events";
 import {
   getRun,
   getGetRunUrl,
@@ -65,7 +65,7 @@ export async function subscribeRun(
         throw new Error(`Run events HTTP ${response.status}`);
       }
     } else {
-      const reader = readRunEvents(response, id).getReader();
+      const reader = parseRunEvents(response, id).getReader();
       try {
         while (!signal.aborted) {
           const next = await reader.read().catch((error) => {
@@ -82,9 +82,7 @@ export async function subscribeRun(
           }
           onEvent(event);
           position = event.eventId;
-          runNotifications.dispatchEvent(
-            new CustomEvent("run", { detail: event }),
-          );
+          notifyRun(event);
         }
       } finally {
         await reader.cancel().catch(() => undefined);
