@@ -5,12 +5,17 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/version-1/amida/internal/project"
 )
 
-type server struct{}
+type server struct{ projects }
 
 func Register(router chi.Router) {
-	HandlerWithOptions(server{}, ChiServerOptions{
+	RegisterWithProjects(router, project.Service{}, nil)
+}
+
+func RegisterWithProjects(router chi.Router, service project.Service, access ProjectAccess) {
+	HandlerWithOptions(server{projects{service, access}}, ChiServerOptions{
 		BaseRouter: router,
 		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
 			writeJSON(w, http.StatusBadRequest, ApiError{Code: "invalid_parameter", Message: err.Error()})

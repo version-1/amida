@@ -30,7 +30,7 @@ check-store:
 	trap 'rm -rf "$$dir"' EXIT; \
 	mkdir -p "$$dir/internal/store"; \
 	cp -R sqlc.yaml migrations "$$dir/"; \
-	cp internal/store/queries.sql "$$dir/internal/store/"; \
+	cp internal/store/queries.sql internal/store/profiles.sql "$$dir/internal/store/"; \
 	$(MAKE) -C "$$dir" -f "$(CURDIR)/Makefile" generate-store; \
 	diff -ru internal/store/internal/db "$$dir/internal/store/internal/db"
 
