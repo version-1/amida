@@ -14,7 +14,7 @@ afterEach(() => {
 async function openWorkspace() {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ status: "ok" })));
   const result = render(<App />);
-  await screen.findByText("Daemon connected");
+  await screen.findByText(/^Daemon connected · /);
   return result;
 }
 

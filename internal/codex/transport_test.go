@@ -48,7 +48,7 @@ type peer struct {
 
 func (p *peer) read() message {
 	p.Helper()
-	line, err := p.Reader.ReadBytes('\n')
+	line, err := p.ReadBytes('\n')
 	if err != nil {
 		p.Fatal(err)
 	}
@@ -73,9 +73,11 @@ func connect(t *testing.T, generation uint64, h Handler) (*Transport, *peer) {
 	client, server := net.Pipe()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	t.Cleanup(cancel)
-	t.Cleanup(func() { client.Close(); server.Close() })
+	t.Cleanup(func() { _ = client.Close(); _ = server.Close() })
 	deadline, _ := ctx.Deadline()
-	server.SetDeadline(deadline)
+	if err := server.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
 	p := &peer{T: t, Conn: server, Reader: bufio.NewReader(server), ctx: ctx}
 	opened := make(chan *Transport, 1)
 	go func() {
@@ -216,7 +218,7 @@ func TestDisconnect(t *testing.T) {
 	done := p.call(old, "interrupted")
 	id := p.read().ID
 	p.send(`{"id":%s,"method":%q,"params":{}}`, id, approval)
-	p.Conn.Close()
+	_ = p.Close()
 	if err := <-done; !errors.Is(err, io.EOF) {
 		t.Fatal(err)
 	}
@@ -241,12 +243,12 @@ func TestDisconnect(t *testing.T) {
 
 func TestRejectedInitialize(t *testing.T) {
 	client, server := net.Pipe()
-	defer server.Close()
+	defer func() { _ = server.Close() }()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	go func() {
-		bufio.NewReader(server).ReadBytes('\n')
-		fmt.Fprintln(server, `{"id":1,"error":{"code":-1,"message":"rejected"}}`)
+		_, _ = bufio.NewReader(server).ReadBytes('\n')
+		_, _ = fmt.Fprintln(server, `{"id":1,"error":{"code":-1,"message":"rejected"}}`)
 	}()
 	_, err := Open(ctx, client, 1, generated.ClientInfo{}, nil, nil)
 	var rpc *RPCError
@@ -262,7 +264,7 @@ func TestFinalResponseAndClose(t *testing.T) {
 	done := p.call(tr, "last")
 	id := p.read().ID
 	p.send(`{"id":%s,"result":{"Value":"last"}}`, id)
-	p.Conn.Close()
+	_ = p.Close()
 	select {
 	case <-tr.Done():
 	case <-p.ctx.Done():

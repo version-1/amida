@@ -10,16 +10,28 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/version-1/amida/internal/cli"
 )
 
 func TestBinaryRestart(t *testing.T) {
 	binary := os.Getenv("AMIDA_BINARY")
 	if binary == "" {
 		t.Skip("make test-go builds and supplies the binary")
+	}
+	// Keep the executable away from the checkout and any sibling assets.
+	data, err := os.ReadFile(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary = t.TempDir() + "/amida"
+	if err := os.WriteFile(binary, data, 0o700); err != nil {
+		t.Fatal(err)
 	}
 	home := t.TempDir()
 	port := "0"
@@ -48,8 +60,8 @@ func serveOnce(t *testing.T, binary, home, port string, signal os.Signal) string
 	}
 	defer func() {
 		if cmd.ProcessState == nil {
-			cmd.Process.Kill()
-			cmd.Wait()
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
 		}
 	}()
 	line, err := bufio.NewReader(stdout).ReadString('\n')
@@ -70,7 +82,7 @@ func serveOnce(t *testing.T, binary, home, port string, signal os.Signal) string
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		body, err := io.ReadAll(res.Body)
 		if err != nil || res.StatusCode != 200 {
 			t.Fatalf("%s: %s, %v", path, res.Status, err)
@@ -90,11 +102,40 @@ func serveOnce(t *testing.T, binary, home, port string, signal os.Signal) string
 	if got := get("/api/v1/health"); got != `{"status":"ok"}` {
 		t.Fatalf("health: %s", got)
 	}
+	files, err := filepath.Glob(filepath.Join(home, ".amida", "run", addr.Port()+"-*.token"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("expected one daemon token, got %d (%v)", len(files), err)
+	}
+	info, err := os.Stat(files[0])
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal("daemon token must be private")
+	}
+	token, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	number, err := strconv.ParseUint(addr.Port(), 10, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := cli.Client{Port: uint16(number), Token: string(token)}
+	response, err := local.Do(ctx, "GET", "/api/v1/workflows", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	// The token authenticates, but no Instance was selected at startup.
+	if response.StatusCode != http.StatusForbidden {
+		t.Fatalf("unscoped request: %s", response.Status)
+	}
 	if err := cmd.Process.Signal(signal); err != nil {
 		t.Fatal(err)
 	}
 	if err := cmd.Wait(); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(files[0]); !os.IsNotExist(err) {
+		t.Fatal("daemon token survived shutdown")
 	}
 	return addr.Port()
 }
