@@ -3,6 +3,42 @@ info:
   title: Amida API
   version: 1.0.0
 paths:
+  /api/v1/artifacts:
+    get:
+      operationId: listArtifacts
+      responses:
+        '200':
+          description: Artifacts in the authorized instance
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Artifact' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/artifacts/{id}:
+    get:
+      operationId: getArtifact
+      parameters:
+        - $ref: '#/components/parameters/ArtifactId'
+      responses:
+        '200':
+          description: Metadata and provenance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Artifact' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/artifacts/{id}/content:
+    get:
+      operationId: downloadArtifact
+      parameters:
+        - $ref: '#/components/parameters/ArtifactId'
+      responses:
+        '200':
+          description: Immutable file
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Error' }
   /api/v1/health:
     get:
       operationId: getHealth
@@ -84,6 +120,11 @@ paths:
         default: { $ref: '#/components/responses/Error' }
 components:
   parameters:
+    ArtifactId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     RunId:
       name: id
       in: path
@@ -101,6 +142,19 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
   schemas:
+    Artifact:
+      type: object
+      required: [id, name, mediaType, size, runId, nodeRunId, inputIds]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        mediaType: { type: string }
+        size: { type: integer, format: int64, minimum: 0 }
+        runId: { type: string, format: uuid }
+        nodeRunId: { type: string }
+        inputIds:
+          type: array
+          items: { type: string, format: uuid }
     ProjectId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
     WorkflowId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
     RunId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }

@@ -7,10 +7,14 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-type server struct{}
+type server struct{ ArtifactRoutes }
 
 func Register(router chi.Router) {
-	HandlerWithOptions(server{}, ChiServerOptions{
+	RegisterWithArtifacts(router, ArtifactRoutes{})
+}
+
+func RegisterWithArtifacts(router chi.Router, artifacts ArtifactRoutes) {
+	HandlerWithOptions(server{artifacts}, ChiServerOptions{
 		BaseRouter: router,
 		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
 			writeJSON(w, http.StatusBadRequest, ApiError{Code: "invalid_parameter", Message: err.Error()})

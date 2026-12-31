@@ -8,6 +8,13 @@ export default defineConfig({
     output: {
       target: "src/generated/client.ts",
       client: "fetch",
+      override: {
+        operations: {
+          downloadArtifact: {
+            mutator: { path: "./src/download.ts", name: "download" },
+          },
+        },
+      },
     },
   },
   validation: {

@@ -9,12 +9,24 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // ApiError defines model for ApiError.
 type ApiError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+}
+
+// Artifact defines model for Artifact.
+type Artifact struct {
+	Id        openapi_types.UUID   `json:"id"`
+	InputIds  []openapi_types.UUID `json:"inputIds"`
+	MediaType string               `json:"mediaType"`
+	Name      string               `json:"name"`
+	NodeRunId string               `json:"nodeRunId"`
+	RunId     openapi_types.UUID   `json:"runId"`
+	Size      int64                `json:"size"`
 }
 
 // EventId defines model for EventId.
@@ -60,6 +72,9 @@ type Workflow struct {
 // WorkflowId defines model for WorkflowId.
 type WorkflowId = string
 
+// ArtifactId defines model for ArtifactId.
+type ArtifactId = openapi_types.UUID
+
 // Error defines model for Error.
 type Error = ApiError
 
@@ -84,6 +99,15 @@ type StartRunJSONRequestBody StartRunJSONBody
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 
+	// (GET /api/v1/artifacts)
+	ListArtifacts(w http.ResponseWriter, r *http.Request)
+
+	// (GET /api/v1/artifacts/{id})
+	GetArtifact(w http.ResponseWriter, r *http.Request, id ArtifactId)
+
+	// (GET /api/v1/artifacts/{id}/content)
+	DownloadArtifact(w http.ResponseWriter, r *http.Request, id ArtifactId)
+
 	// (GET /api/v1/health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
 
@@ -106,6 +130,21 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 
 type Unimplemented struct{}
+
+// (GET /api/v1/artifacts)
+func (_ Unimplemented) ListArtifacts(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/artifacts/{id})
+func (_ Unimplemented) GetArtifact(w http.ResponseWriter, r *http.Request, id ArtifactId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/artifacts/{id}/content)
+func (_ Unimplemented) DownloadArtifact(w http.ResponseWriter, r *http.Request, id ArtifactId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // (GET /api/v1/health)
 func (_ Unimplemented) GetHealth(w http.ResponseWriter, r *http.Request) {
@@ -145,6 +184,70 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListArtifacts operation middleware
+func (siw *ServerInterfaceWrapper) ListArtifacts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListArtifacts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetArtifact operation middleware
+func (siw *ServerInterfaceWrapper) GetArtifact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id ArtifactId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetArtifact(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadArtifact operation middleware
+func (siw *ServerInterfaceWrapper) DownloadArtifact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id ArtifactId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadArtifact(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetHealth operation middleware
 func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Request) {
@@ -411,6 +514,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/artifacts", wrapper.ListArtifacts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/artifacts/{id}", wrapper.GetArtifact)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/artifacts/{id}/content", wrapper.DownloadArtifact)
+	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/health", wrapper.GetHealth)
 	})
