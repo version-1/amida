@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Ajv from "ajv/dist/2020";
 import { parse } from "yaml";
 import { z } from "zod";
@@ -231,7 +231,9 @@ export function Monitor({
   instance,
   id,
   changed,
+  source,
 }: {
+  source?: string;
   instance: string;
   id: string;
   changed: () => void;
@@ -293,6 +295,13 @@ export function Monitor({
       wait(false);
     }
   }
+  const sourceRow = useRef<HTMLDivElement>(null);
+  const sourceAvailable = !!source && Object.hasOwn(run?.nodes ?? {}, source);
+  useEffect(() => {
+    if (!source) return;
+    select(source);
+    if (sourceAvailable) sourceRow.current?.focus();
+  }, [source, sourceAvailable]);
   const nodes = run?.nodes ?? {};
   const statuses = Object.entries(nodes);
   const total = statuses.filter(([, status]) => status === "running").length;
@@ -324,6 +333,8 @@ export function Monitor({
             nodesConnectable={false}
             deleteKeyCode={null}
             nodes={definition.nodes.map((node, i) => ({
+              initialWidth: 150,
+              initialHeight: 80,
               id: node.id,
               position: { x: 240 * (i % 3), y: 140 * Math.floor(i / 3) },
               selected: node.id === selection,
@@ -349,7 +360,9 @@ export function Monitor({
       {selection && <p>Selected node · {selection}</p>}
       <h2>Node progress</h2>
       {statuses.map(([name, status]) => (
-        <div className={s.progress} key={name} data-status={status}>
+        <div className={s.progress} key={name} data-status={status}
+          tabIndex={-1} aria-current={selection === name}
+          ref={source === name ? sourceRow : undefined}>
           <strong>{name}</strong>
           <span>{status}</span>
           <small>
