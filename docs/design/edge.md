@@ -8,7 +8,8 @@ Use `from` for the source Node and `to` for the destination Node. Once the sourc
 
 | trigger | Matches |
 | --- | --- |
-| `success` (default) | Success |
+| [Omitted](definition.md) | Success or failure with Continue |
+| `success` | Success |
 | `failure` | Failure |
 | `always` | Both success and failure |
 

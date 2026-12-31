@@ -22,4 +22,4 @@ JSON Schema defines the types and constraints for Graph and Node inputs and outp
 
 For example, if specification, implementation, and review run in that order, review can read the outputs of both specification and implementation. No extra Edge from specification to review is necessary.
 
-References do not change execution order. Check that the required values are available. In particular, immediately after an Any join, outputs from paths that have yet to arrive may be unavailable. The detailed design of the definition format will specify how to select among multiple results for the same Node in loops or parallel execution.
+References do not change execution order. Check that the required values are available. In particular, immediately after an Any join, outputs from paths that have yet to arrive may be unavailable. Use a [selector](definition.md) for multiple successful results.
