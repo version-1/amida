@@ -187,6 +187,10 @@ export type RunSnapshotResponse = Run;
  */
 export type ErrorResponse = ApiError;
 
+export type CreateSession200 = {
+  csrfToken: string;
+};
+
 export type GetNavigationParams = {
   /**
    * Search text. Omit to return only unresolved notifications.
@@ -275,6 +279,52 @@ export type HTTPStatusCodes =
   | HTTPStatusCode3xx
   | HTTPStatusCode4xx
   | HTTPStatusCode5xx;
+
+/**
+ * Exchange a bearer token at the listener Origin for an HttpOnly session.
+ */
+export type createSessionResponse200 = {
+  data: CreateSession200;
+  status: 200;
+};
+
+export type createSessionResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type createSessionResponseSuccess = createSessionResponse200 & {
+  headers: Headers;
+};
+export type createSessionResponseError = createSessionResponseDefault & {
+  headers: Headers;
+};
+
+export type createSessionResponse =
+  | createSessionResponseSuccess
+  | createSessionResponseError;
+
+export const getCreateSessionUrl = () => {
+  return `/api/v1/session`;
+};
+
+export const createSession = async (
+  options?: RequestInit,
+): Promise<createSessionResponse> => {
+  const res = await fetch(getCreateSessionUrl(), {
+    ...options,
+    method: "POST",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createSessionResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as createSessionResponse;
+};
 
 export type getNavigationResponse200 = {
   data: NavigationTarget[];

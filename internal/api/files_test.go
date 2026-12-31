@@ -26,11 +26,29 @@ func TestProjectFilesAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := chi.NewRouter()
-	RegisterWithProjects(handler, s, func(_ *http.Request, id uuid.UUID) bool { return id == p.ID })
+	Register(handler, NewAccess("example.com", "test", p.ID), nil, s)
+	login := httptest.NewRequest(http.MethodPost, "/api/v1/session", nil)
+	login.Header.Set("Authorization", "Bearer test")
+	login.Header.Set("Origin", "http://example.com")
+	session := httptest.NewRecorder()
+	handler.ServeHTTP(session, login)
+	var credentials struct {
+		CSRF string `json:"csrfToken"`
+	}
+	if session.Code != 200 || json.Unmarshal(session.Body.Bytes(), &credentials) != nil || credentials.CSRF == "" {
+		t.Fatal("session not established")
+	}
+	cookie := session.Result().Cookies()[0]
+	csrf := ""
 	call := func(id uuid.UUID, method, path, body string, status int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, "/api/v1/projects/"+id.String()+path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(cookie)
+		req.Header.Set("Origin", "http://example.com")
+		if csrf != "" {
+			req.Header.Set("X-CSRF-Token", csrf)
+		}
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		if rec.Code != status || rec.Header().Get("Cache-Control") != "no-store" {
@@ -40,6 +58,8 @@ func TestProjectFilesAPI(t *testing.T) {
 	}
 	const path = "/file?path=graphs%2Freview%2Fprompts%2Fhello.md"
 	const body = `{"content":"hello"}`
+	call(p.ID, "POST", path, body, 403)
+	csrf = credentials.CSRF
 	call(uuid.New(), "POST", path, body, 403)
 	call(p.ID, "GET", path, "", 404)
 	call(p.ID, "POST", path, `{}`, 400)

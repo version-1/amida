@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -26,11 +25,12 @@ func TestProjects(t *testing.T) {
 	})
 	service := project.Service{Store: db}
 	handler := chi.NewRouter()
-	Register(handler)
+	Register(handler, NewAccess("example.com", "test", uuid.Nil), nil, project.Service{})
 	call := func(method, path, body string, status int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, "/api/v1/projects"+path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer test")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		if rec.Code != status || rec.Header().Get("Cache-Control") != "no-store" {
@@ -40,9 +40,9 @@ func TestProjects(t *testing.T) {
 	}
 	body := fmt.Sprintf(`{"path":%q}`, t.TempDir())
 	call("POST", "", body, 403)
-	var permitted uuid.UUID
 	handler = chi.NewRouter()
-	RegisterWithProjects(handler, service, func(_ *http.Request, id uuid.UUID) bool { return id == permitted })
+	Register(handler, NewAccess("example.com", "test", uuid.Nil), nil, service)
+	registry := handler
 	call("POST", "", body, 200)
 	call("POST", "", body, 409)
 	var p Profile
@@ -58,7 +58,9 @@ func TestProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	permitted = p.InstanceId
+	permitted := p.InstanceId
+	handler = chi.NewRouter()
+	Register(handler, NewAccess("example.com", "test", permitted), nil, service)
 	other := "/" + second.ID.String()
 	call("PUT", other+"/trust", `{"trusted":true}`, 403)
 	call("POST", other+"/reopen", "", 403)
@@ -79,7 +81,7 @@ func TestProjects(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	call("PUT", prefix+"/trust", `{"trusted":false}`, 200)
-	permitted = uuid.Nil
+	handler = registry
 	var list []Profile
 	if err = json.Unmarshal([]byte(call("GET", "", "", 200)), &list); err != nil || len(list) != 2 || list[0].InstanceId != p.InstanceId || list[0].Trusted {
 		t.Fatalf("%+v %v", list, err)
