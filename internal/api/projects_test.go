@@ -48,7 +48,15 @@ func TestProjects(t *testing.T) {
 	}
 	prefix := "/" + p.InstanceId.String()
 	call("PUT", prefix+"/trust", `{"trusted":true}`, 403)
+	second, err := service.Create(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	permitted = p.InstanceId
+	other := "/" + second.ID.String()
+	call("PUT", other+"/trust", `{"trusted":true}`, 403)
+	call("POST", other+"/reopen", "", 403)
+	call("PUT", other+"/settings", `{"model":"example","effort":"high"}`, 403)
 	call("GET", "", "", 403)
 	call("POST", prefix+"/reopen", "", 200)
 	for _, bad := range []string{`{}`, `{"trusted":null}`, `{"trusted":true,"model":"x"}`, `{"trusted":true} {}`} {
@@ -67,7 +75,10 @@ func TestProjects(t *testing.T) {
 	call("PUT", prefix+"/trust", `{"trusted":false}`, 200)
 	permitted = uuid.Nil
 	var list []wire.Profile
-	if err = json.Unmarshal([]byte(call("GET", "", "", 200)), &list); err != nil || len(list) != 1 || list[0].Trusted {
+	if err = json.Unmarshal([]byte(call("GET", "", "", 200)), &list); err != nil || len(list) != 2 || list[0].InstanceId != p.InstanceId || list[0].Trusted {
 		t.Fatalf("%+v %v", list, err)
+	}
+	if list[1].InstanceId != second.ID || list[1].Trusted || list[1].Settings != (wire.Settings{}) {
+		t.Fatalf("unauthorized changes to second instance: %+v", list[1])
 	}
 }
