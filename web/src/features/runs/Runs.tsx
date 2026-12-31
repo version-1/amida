@@ -316,6 +316,21 @@ export function Monitor({
         </button>
       )}
       {error && <p role="alert">{error}</p>}
+      {run &&
+        !done &&
+        (["waiting", "waiting_approval", "waiting_recovery"] as const).map(
+          (source) =>
+            statuses.some(([, status]) => status === source) && (
+              <Requests
+                key={id + source}
+                run={id}
+                project={run.workflow.projectId}
+                source={source}
+                csrf={csrf}
+                live={state === "Live"}
+              />
+            ),
+        )}
       <h2>Graph · Read only</h2>
       {!definition && <p>Saved graph unavailable on this device.</p>}
       <div className={s.graph}>
@@ -349,21 +364,6 @@ export function Monitor({
         )}
       </div>
       {selection && <p>Selected node · {selection}</p>}
-      {run &&
-        !done &&
-        (["waiting", "waiting_approval", "waiting_recovery"] as const).map(
-          (source) =>
-            statuses.some(([, status]) => status === source) && (
-              <Requests
-                key={id + source}
-                run={id}
-                project={run.workflow.projectId}
-                source={source}
-                csrf={csrf}
-                live={state === "Live"}
-              />
-            ),
-        )}
       <h2>Node progress</h2>
       {statuses.map(([name, status]) => (
         <div className={s.progress} key={name} data-status={status}>
