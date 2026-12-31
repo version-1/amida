@@ -351,22 +351,18 @@ export function Monitor({
       {selection && <p>Selected node · {selection}</p>}
       {run &&
         !done &&
-        statuses.some(([, status]) => status.startsWith("waiting")) && (
-          <Requests
-            key={id}
-            run={id}
-            project={run.workflow.projectId}
-            approval={statuses.some(
-              ([, status]) => status === "waiting_approval",
-            )}
-            human={statuses.some(([, status]) => status === "waiting")}
-            recovery={statuses.some(
-              ([, status]) => status === "waiting_recovery",
-            )}
-            csrf={csrf}
-            live={state === "Live"}
-            position={run.eventPosition}
-          />
+        (["waiting", "waiting_approval", "waiting_recovery"] as const).map(
+          (source) =>
+            statuses.some(([, status]) => status === source) && (
+              <Requests
+                key={id + source}
+                run={id}
+                project={run.workflow.projectId}
+                source={source}
+                csrf={csrf}
+                live={state === "Live"}
+              />
+            ),
         )}
       <h2>Node progress</h2>
       {statuses.map(([name, status]) => (

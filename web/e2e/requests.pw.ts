@@ -26,6 +26,7 @@ async function open(
     workflow: { projectId: "demo", workflowId: "flow", version: 1 },
     status: "running",
     nodes: {
+      ...(item === human ? { other: "waiting_recovery" } : {}),
       review:
         item === approval
           ? "waiting_approval"
@@ -90,6 +91,8 @@ async function open(
                   ]
                 : [],
           });
+    if (item === human && path.endsWith("/recoveries"))
+      return r.fulfill({ status: 404 });
     if (path.endsWith("/approvals") || path.endsWith("/recoveries"))
       return r.fulfill({
         json: state.pending && item !== approval ? [item] : [],

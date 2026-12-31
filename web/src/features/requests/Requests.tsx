@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { list, respond, type Pending } from "./api";
+import { list, respond, type Pending, type Source } from "./api";
 import s from "./Requests.module.css";
 type Props = {
   run: string;
   project: string;
   csrf: string;
   live: boolean;
-  position: number;
-  approval: boolean;
-  human: boolean;
-  recovery: boolean;
+  source: Source;
 };
 function title(i: Pending) {
   return i.kind === "approval"
@@ -21,16 +18,7 @@ function title(i: Pending) {
 function expired(i: Pending) {
   return !!i.deadline && Date.parse(i.deadline) <= Date.now();
 }
-export function Requests({
-  run,
-  project,
-  csrf,
-  live,
-  position,
-  approval,
-  human,
-  recovery,
-}: Props) {
+export function Requests({ run, project, csrf, live, source }: Props) {
   const [items, setItems] = useState<Pending[]>([]);
   const [selected, select] = useState<Pending>();
   const [fresh, verify] = useState(false);
@@ -49,7 +37,7 @@ export function Requests({
         const next = await list(
           run,
           project,
-          { approval, human, recovery },
+          source,
           AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
         );
         if (controller.signal.aborted) return;
@@ -67,7 +55,7 @@ export function Requests({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [run, project, position, live, busy, approval, human, recovery]);
+  }, [run, project, source, live, busy]);
   useEffect(() => {
     const times = items.flatMap((i) =>
       i.deadline ? [Date.parse(i.deadline)] : [],

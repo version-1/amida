@@ -70,40 +70,39 @@ async function read(url: string, signal: AbortSignal): Promise<unknown> {
   if (!r.ok) throw Error("Requests unavailable");
   return r.json();
 }
+export type Source = "waiting" | "waiting_approval" | "waiting_recovery";
 export async function list(
   run: string,
   project: string,
-  sources: { approval: boolean; human: boolean; recovery: boolean },
+  source: Source,
   signal: AbortSignal,
 ) {
-  const [human, records, recoveries] = await Promise.all([
-    sources.human ? read(path(run), signal) : [],
-    sources.approval ? read(approvalPath, signal) : [],
-    sources.recovery ? read(path(run, true), signal) : [],
-  ]);
-  const items = request.array().parse(human);
-  if (items.some((i) => i.kind && i.kind !== "human"))
-    throw Error("Invalid human request source");
-  for (const item of request.array().parse(recoveries)) {
-    if (item.kind !== "recovery") throw Error("Invalid recovery source");
-    items.push(item);
-  }
-  for (const r of record.array().parse(records)) {
-    if (
-      r.runId !== run ||
-      r.projectId !== project ||
-      r.status !== "waiting_approval"
-    )
-      continue;
-    items.push(
-      request.parse({
-        ...r,
-        kind: "approval",
-        requestId: r.id,
-        prompt: r.method + "\n" + JSON.stringify(r.operation, null, 2),
-      }),
-    );
-  }
+  const items: Pending[] = [];
+  if (source !== "waiting_approval") {
+    const recovery = source === "waiting_recovery";
+    const data = await read(path(run, recovery), signal);
+    for (const item of request.array().parse(data)) {
+      if ((item.kind ?? "human") !== (recovery ? "recovery" : "human"))
+        throw Error("Unexpected request type");
+      items.push(item);
+    }
+  } else
+    for (const r of record.array().parse(await read(approvalPath, signal))) {
+      if (
+        r.runId !== run ||
+        r.projectId !== project ||
+        r.status !== "waiting_approval"
+      )
+        continue;
+      items.push(
+        request.parse({
+          ...r,
+          kind: "approval",
+          requestId: r.id,
+          prompt: r.method + "\n" + JSON.stringify(r.operation, null, 2),
+        }),
+      );
+    }
   if (new Set(items.map((i) => i.requestId)).size !== items.length)
     throw Error("Duplicate request");
   return items;
