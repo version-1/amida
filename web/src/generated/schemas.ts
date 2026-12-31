@@ -6,6 +6,18 @@
  */
 import * as zod from "zod";
 
+/**
+ * Exchange a bearer token at the listener Origin for an HttpOnly session.
+ */
+export const createSession200Response = zod.object({
+  csrfToken: zod.string(),
+});
+
+export const createSessionDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
 export const getHealth200Response = zod.object({
   status: zod.enum(["ok"]),
 });

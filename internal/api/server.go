@@ -1,16 +1,34 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
-type server struct{}
+type OwnsResource func(context.Context, uuid.UUID, string) bool
 
-func Register(router chi.Router) {
-	HandlerWithOptions(server{}, ChiServerOptions{
+type server struct {
+	*Access
+	run OwnsResource
+}
+
+func Register(router chi.Router, access *Access, run OwnsResource) {
+	HandlerWithOptions(server{access, run}, ChiServerOptions{
+		Middlewares: []MiddlewareFunc{func(next http.Handler) http.Handler {
+			protected := access.Protect(next)
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch chi.RouteContext(r.Context()).RoutePattern() {
+				case "/api/v1/health", "/api/v1/session":
+					access.Local(next).ServeHTTP(w, r)
+				default:
+					protected.ServeHTTP(w, r)
+				}
+			})
+		}},
 		BaseRouter: router,
 		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
 			writeJSON(w, http.StatusBadRequest, ApiError{Code: "invalid_parameter", Message: err.Error()})
@@ -40,8 +58,18 @@ func unavailable(w http.ResponseWriter) {
 
 func (server) ListWorkflows(w http.ResponseWriter, _ *http.Request)          { unavailable(w) }
 func (server) StartRun(w http.ResponseWriter, _ *http.Request, _ WorkflowId) { unavailable(w) }
-func (server) GetRun(w http.ResponseWriter, _ *http.Request, _ RunId)        { unavailable(w) }
-func (server) CancelRun(w http.ResponseWriter, _ *http.Request, _ RunId)     { unavailable(w) }
-func (server) StreamRunEvents(w http.ResponseWriter, _ *http.Request, _ RunId, _ StreamRunEventsParams) {
-	unavailable(w)
+func (s server) GetRun(w http.ResponseWriter, r *http.Request, id RunId) {
+	if RequireResource(s.run, id, w, r) {
+		unavailable(w)
+	}
+}
+func (s server) CancelRun(w http.ResponseWriter, r *http.Request, id RunId) {
+	if RequireResource(s.run, id, w, r) {
+		unavailable(w)
+	}
+}
+func (s server) StreamRunEvents(w http.ResponseWriter, r *http.Request, id RunId, _ StreamRunEventsParams) {
+	if RequireResource(s.run, id, w, r) {
+		unavailable(w)
+	}
 }
