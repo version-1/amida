@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -41,11 +42,14 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config C
 		return err
 	}
 	defer func() { _ = listener.Close() }()
-	app := codex.NewSupervisor()
-	app.Start(ctx)
-	defer func() { result = errors.Join(result, app.Stop()) }()
-
 	token := cli.NewToken()
+	mask := new(project.Mask)
+	mask.Add(token)
+	config.Projects.Secrets = project.NewSecrets(config.Dir, project.OSKeychain{}, mask)
+	logger := mask.Logger(os.Stderr)
+	previous := slog.Default()
+	slog.SetDefault(logger)
+	defer slog.SetDefault(previous)
 	dir := filepath.Join(config.Dir, "run")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -64,8 +68,13 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config C
 	}
 	access := api.NewAccess(listener.Addr().String(), token, config.Instance)
 
+	app := codex.NewSupervisor()
+	app.Start(ctx)
+	defer func() { result = errors.Join(result, app.Stop()) }()
+
 	server := &http.Server{
 		Handler:           handler(ctx, app, assets, access, config),
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       time.Minute,
 		BaseContext:       func(net.Listener) context.Context { return ctx },

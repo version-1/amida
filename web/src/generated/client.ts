@@ -101,6 +101,12 @@ export interface NavigationTarget {
   approvalId?: string;
 }
 
+/**
+ * @maxLength 120
+ * @pattern ^[A-Za-z_][A-Za-z0-9_-]*$
+ */
+export type SecretRef = string;
+
 export interface Artifact {
   id: string;
   name: string;
@@ -227,6 +233,15 @@ export type RunSnapshotResponse = Run;
  * Request failed (501 for unimplemented operations)
  */
 export type ErrorResponse = ApiError;
+
+export type PutSecretBody = {
+  /**
+   * At most 2560 UTF-8 bytes
+   * @minLength 1
+   * @maxLength 2560
+   */
+  value: string;
+};
 
 export type CreateSession200 = {
   csrfToken: string;
@@ -386,6 +401,140 @@ export const restartCodex = async (
     status: res.status,
     headers: res.headers,
   } as restartCodexResponse;
+};
+
+export type listSecretsResponse200 = {
+  data: SecretRef[];
+  status: 200;
+};
+
+export type listSecretsResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type listSecretsResponseSuccess = listSecretsResponse200 & {
+  headers: Headers;
+};
+export type listSecretsResponseError = listSecretsResponseDefault & {
+  headers: Headers;
+};
+
+export type listSecretsResponse =
+  | listSecretsResponseSuccess
+  | listSecretsResponseError;
+
+export const getListSecretsUrl = () => {
+  return `/api/v1/secrets`;
+};
+
+export const listSecrets = async (
+  options?: RequestInit,
+): Promise<listSecretsResponse> => {
+  const res = await fetch(getListSecretsUrl(), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listSecretsResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listSecretsResponse;
+};
+
+export type putSecretResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type putSecretResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 204>;
+};
+
+export type putSecretResponseSuccess = putSecretResponse204 & {
+  headers: Headers;
+};
+export type putSecretResponseError = putSecretResponseDefault & {
+  headers: Headers;
+};
+
+export type putSecretResponse =
+  | putSecretResponseSuccess
+  | putSecretResponseError;
+
+export const getPutSecretUrl = (name: SecretRef) => {
+  return `/api/v1/secrets/${name}`;
+};
+
+export const putSecret = async (
+  name: SecretRef,
+  putSecretBody: PutSecretBody,
+  options?: RequestInit,
+): Promise<putSecretResponse> => {
+  const res = await fetch(getPutSecretUrl(name), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(putSecretBody),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: putSecretResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as putSecretResponse;
+};
+
+export type revokeSecretResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type revokeSecretResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 204>;
+};
+
+export type revokeSecretResponseSuccess = revokeSecretResponse204 & {
+  headers: Headers;
+};
+export type revokeSecretResponseError = revokeSecretResponseDefault & {
+  headers: Headers;
+};
+
+export type revokeSecretResponse =
+  | revokeSecretResponseSuccess
+  | revokeSecretResponseError;
+
+export const getRevokeSecretUrl = (name: SecretRef) => {
+  return `/api/v1/secrets/${name}`;
+};
+
+export const revokeSecret = async (
+  name: SecretRef,
+  options?: RequestInit,
+): Promise<revokeSecretResponse> => {
+  const res = await fetch(getRevokeSecretUrl(name), {
+    ...options,
+    method: "DELETE",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: revokeSecretResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as revokeSecretResponse;
 };
 
 /**

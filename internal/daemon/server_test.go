@@ -36,6 +36,13 @@ func TestRoutes(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(tc.method, tc.path, nil)
+		if tc.path == "/api/v1/codex" || tc.path == "/api/v1/codex/restart" {
+			unauth := httptest.NewRecorder()
+			h.ServeHTTP(unauth, req.Clone(t.Context()))
+			if unauth.Code != 401 {
+				t.Errorf("unauthenticated %s: %d", tc.path, unauth.Code)
+			}
+		}
 		req.Header.Set("Authorization", "Bearer token")
 		h.ServeHTTP(rec, req)
 		if rec.Code != tc.status {

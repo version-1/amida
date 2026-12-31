@@ -30,6 +30,64 @@ export const getCodexStatus200Response = zod.object({
   ),
 });
 
+export const listSecrets200ResponseMax = 120;
+
+export const listSecrets200ResponseRegExp = new RegExp(
+  "^[A-Za-z_][A-Za-z0-9_-]*$",
+);
+
+export const listSecrets200ResponseItem = zod
+  .string()
+  .max(listSecrets200ResponseMax)
+  .regex(listSecrets200ResponseRegExp);
+export const listSecrets200Response = zod.array(listSecrets200ResponseItem);
+
+export const listSecretsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const putSecretPathNameMax = 120;
+
+export const putSecretPathNameRegExp = new RegExp("^[A-Za-z_][A-Za-z0-9_-]*$");
+
+export const putSecretParams = zod.object({
+  name: zod.string().max(putSecretPathNameMax).regex(putSecretPathNameRegExp),
+});
+
+export const putSecretBodyValueMax = 2560;
+
+export const putSecretBody = zod.object({
+  value: zod
+    .string()
+    .min(1)
+    .max(putSecretBodyValueMax)
+    .describe("At most 2560 UTF-8 bytes"),
+});
+
+export const putSecretDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const revokeSecretPathNameMax = 120;
+
+export const revokeSecretPathNameRegExp = new RegExp(
+  "^[A-Za-z_][A-Za-z0-9_-]*$",
+);
+
+export const revokeSecretParams = zod.object({
+  name: zod
+    .string()
+    .max(revokeSecretPathNameMax)
+    .regex(revokeSecretPathNameRegExp),
+});
+
+export const revokeSecretDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
 /**
  * Exchange a bearer token at the listener Origin for an HttpOnly session.
  */
