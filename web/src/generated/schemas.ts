@@ -386,3 +386,135 @@ export const streamRunEventsDefaultResponse = zod.object({
   code: zod.string().min(1),
   message: zod.string().min(1),
 });
+
+export const listProjectFilesParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const listProjectFiles200ResponseItem = zod.object({
+  path: zod.string(),
+  kind: zod.enum(["workflow", "graph", "markdown", "schema"]),
+});
+export const listProjectFiles200Response = zod.array(
+  listProjectFiles200ResponseItem,
+);
+
+export const listProjectFiles409Response = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const listProjectFilesDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const getProjectFileParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const getProjectFileQueryParams = zod.object({
+  path: zod
+    .string()
+    .describe("Path relative to .amida under workflows/ or graphs/"),
+});
+
+export const getProjectFile200ResponseVersionRegExp = new RegExp(
+  "^[0-9a-f]{64}$",
+);
+
+export const getProjectFile200Response = zod.object({
+  content: zod.string(),
+  version: zod
+    .string()
+    .regex(getProjectFile200ResponseVersionRegExp)
+    .describe("SHA-256 of the original bytes"),
+});
+
+export const getProjectFile409Response = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const getProjectFileDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const createProjectFileParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const createProjectFileQueryParams = zod.object({
+  path: zod
+    .string()
+    .describe("Path relative to .amida under workflows/ or graphs/"),
+});
+
+export const createProjectFileBody = zod.object({
+  content: zod.string(),
+});
+
+export const createProjectFile200ResponseVersionRegExp = new RegExp(
+  "^[0-9a-f]{64}$",
+);
+
+export const createProjectFile200Response = zod.object({
+  content: zod.string(),
+  version: zod
+    .string()
+    .regex(createProjectFile200ResponseVersionRegExp)
+    .describe("SHA-256 of the original bytes"),
+});
+
+export const createProjectFile409Response = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const createProjectFileDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const updateProjectFileParams = zod.object({
+  instanceId: zod.string().uuid(),
+});
+
+export const updateProjectFileQueryParams = zod.object({
+  path: zod
+    .string()
+    .describe("Path relative to .amida under workflows/ or graphs/"),
+});
+
+export const updateProjectFileBodyVersionRegExp = new RegExp("^[0-9a-f]{64}$");
+
+export const updateProjectFileBody = zod.object({
+  content: zod.string(),
+  version: zod
+    .string()
+    .regex(updateProjectFileBodyVersionRegExp)
+    .describe("SHA-256 of the original bytes"),
+});
+
+export const updateProjectFile200ResponseVersionRegExp = new RegExp(
+  "^[0-9a-f]{64}$",
+);
+
+export const updateProjectFile200Response = zod.object({
+  content: zod.string(),
+  version: zod
+    .string()
+    .regex(updateProjectFile200ResponseVersionRegExp)
+    .describe("SHA-256 of the original bytes"),
+});
+
+export const updateProjectFile409Response = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const updateProjectFileDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
