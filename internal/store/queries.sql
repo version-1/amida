@@ -35,3 +35,24 @@ ORDER BY position LIMIT ?;
 
 -- name: RunPosition :one
 SELECT position FROM runs WHERE instance_id = ? AND id = ?;
+
+-- name: FindSession :one
+SELECT * FROM codex_sessions WHERE instance_id = ? AND session_key = ?;
+
+-- name: SaveSession :exec
+INSERT INTO codex_sessions (instance_id, session_key, thread_id, default_model, default_effort)
+VALUES (?, ?, ?, ?, ?);
+
+-- name: ReserveTurn :exec
+INSERT INTO codex_attempts (attempt_id, thread_id, generation, model, effort, cwd)
+VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: BindTurn :execrows
+UPDATE codex_attempts SET turn_id = ?
+WHERE attempt_id = ? AND turn_id = '' AND active = 1;
+
+-- name: FindTurn :one
+SELECT * FROM codex_attempts WHERE attempt_id = ?;
+
+-- name: FinishTurn :execrows
+UPDATE codex_attempts SET active = 0 WHERE attempt_id = ? AND active = 1;

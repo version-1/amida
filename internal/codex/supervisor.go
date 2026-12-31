@@ -9,6 +9,7 @@ import (
 )
 
 type Supervisor struct {
+	sessions  sync.Map // store.SessionKey -> completion channel
 	mu        sync.Mutex
 	status    Status
 	transport *Transport

@@ -4,6 +4,25 @@
 
 package db
 
+type CodexAttempt struct {
+	AttemptID  string
+	ThreadID   string
+	TurnID     string
+	Generation int64
+	Model      string
+	Effort     string
+	Cwd        string
+	Active     int64
+}
+
+type CodexSession struct {
+	InstanceID    string
+	SessionKey    string
+	ThreadID      string
+	DefaultModel  string
+	DefaultEffort string
+}
+
 type Instance struct {
 	ID        string
 	ProjectID string
