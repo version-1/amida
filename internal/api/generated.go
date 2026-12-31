@@ -398,12 +398,6 @@ type ServerInterface interface {
 	// (GET /api/v1/runs/{id})
 	GetRun(w http.ResponseWriter, r *http.Request, id RunId)
 
-	// (GET /api/v1/runs/{id}/attempts)
-	ListRunAttempts(w http.ResponseWriter, r *http.Request, id RunId)
-
-	// (GET /api/v1/runs/{id}/attempts/{attemptId}/log)
-	DownloadAttemptLog(w http.ResponseWriter, r *http.Request, id RunId, attemptId string)
-
 	// (POST /api/v1/runs/{id}/cancel)
 	CancelRun(w http.ResponseWriter, r *http.Request, id RunId)
 
@@ -412,6 +406,12 @@ type ServerInterface interface {
 
 	// (GET /api/v1/runs/{id}/history)
 	GetRunHistory(w http.ResponseWriter, r *http.Request, id RunId)
+
+	// (GET /api/v1/runs/{id}/history/attempts)
+	ListRunAttempts(w http.ResponseWriter, r *http.Request, id RunId)
+
+	// (GET /api/v1/runs/{id}/history/attempts/{attemptId}/log)
+	DownloadAttemptLog(w http.ResponseWriter, r *http.Request, id RunId, attemptId string)
 
 	// (GET /api/v1/secrets)
 	ListSecrets(w http.ResponseWriter, r *http.Request)
@@ -536,16 +536,6 @@ func (_ Unimplemented) GetRun(w http.ResponseWriter, r *http.Request, id RunId) 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// (GET /api/v1/runs/{id}/attempts)
-func (_ Unimplemented) ListRunAttempts(w http.ResponseWriter, r *http.Request, id RunId) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (GET /api/v1/runs/{id}/attempts/{attemptId}/log)
-func (_ Unimplemented) DownloadAttemptLog(w http.ResponseWriter, r *http.Request, id RunId, attemptId string) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
 // (POST /api/v1/runs/{id}/cancel)
 func (_ Unimplemented) CancelRun(w http.ResponseWriter, r *http.Request, id RunId) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -558,6 +548,16 @@ func (_ Unimplemented) StreamRunEvents(w http.ResponseWriter, r *http.Request, i
 
 // (GET /api/v1/runs/{id}/history)
 func (_ Unimplemented) GetRunHistory(w http.ResponseWriter, r *http.Request, id RunId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/runs/{id}/history/attempts)
+func (_ Unimplemented) ListRunAttempts(w http.ResponseWriter, r *http.Request, id RunId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/runs/{id}/history/attempts/{attemptId}/log)
+func (_ Unimplemented) DownloadAttemptLog(w http.ResponseWriter, r *http.Request, id RunId, attemptId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1252,81 +1252,6 @@ func (siw *ServerInterfaceWrapper) GetRun(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
-// ListRunAttempts operation middleware
-func (siw *ServerInterfaceWrapper) ListRunAttempts(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-
-	// ------------- Path parameter "id" -------------
-	var id RunId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	ctx := r.Context()
-
-	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
-
-	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
-
-	r = r.WithContext(ctx)
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListRunAttempts(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// DownloadAttemptLog operation middleware
-func (siw *ServerInterfaceWrapper) DownloadAttemptLog(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-
-	// ------------- Path parameter "id" -------------
-	var id RunId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "attemptId" -------------
-	var attemptId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", chi.URLParam(r, "attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
-		return
-	}
-
-	ctx := r.Context()
-
-	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
-
-	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
-
-	r = r.WithContext(ctx)
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DownloadAttemptLog(w, r, id, attemptId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // CancelRun operation middleware
 func (siw *ServerInterfaceWrapper) CancelRun(w http.ResponseWriter, r *http.Request) {
 
@@ -1443,6 +1368,81 @@ func (siw *ServerInterfaceWrapper) GetRunHistory(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetRunHistory(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRunAttempts operation middleware
+func (siw *ServerInterfaceWrapper) ListRunAttempts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRunAttempts(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadAttemptLog operation middleware
+func (siw *ServerInterfaceWrapper) DownloadAttemptLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attemptId" -------------
+	var attemptId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", chi.URLParam(r, "attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadAttemptLog(w, r, id, attemptId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1795,12 +1795,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/v1/runs/{id}", wrapper.GetRun)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/api/v1/runs/{id}/attempts", wrapper.ListRunAttempts)
-	})
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/api/v1/runs/{id}/attempts/{attemptId}/log", wrapper.DownloadAttemptLog)
-	})
-	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/runs/{id}/cancel", wrapper.CancelRun)
 	})
 	r.Group(func(r chi.Router) {
@@ -1808,6 +1802,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/runs/{id}/history", wrapper.GetRunHistory)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/runs/{id}/history/attempts", wrapper.ListRunAttempts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/runs/{id}/history/attempts/{attemptId}/log", wrapper.DownloadAttemptLog)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/secrets", wrapper.ListSecrets)

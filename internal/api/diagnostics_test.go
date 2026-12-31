@@ -39,12 +39,12 @@ func TestAttemptAccess(t *testing.T) {
 		}
 		return rr.Body.String()
 	}
-	path := a.RunID.String() + "/attempts"
+	path := a.RunID.String() + "/history/attempts"
 	for _, p := range []string{path, path + "/try/log"} {
 		get(a.InstanceID, p, "bad", 401)
 		get(b.InstanceID, p, "test", 404)
 	}
-	get(b.InstanceID, b.RunID.String()+"/attempts/try/log", "test", 404)
+	get(b.InstanceID, b.RunID.String()+"/history/attempts/try/log", "test", 404)
 	get(a.InstanceID, path+"/missing/log", "test", 404)
 	if got := get(a.InstanceID, path+"/try/log", "test", 200); got != "{\"text\":\"safe\"}\n" {
 		t.Fatal(got)

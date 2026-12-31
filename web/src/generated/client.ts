@@ -1159,7 +1159,7 @@ export type listRunAttemptsResponse =
   | listRunAttemptsResponseError;
 
 export const getListRunAttemptsUrl = (id: string) => {
-  return `/api/v1/runs/${id}/attempts`;
+  return `/api/v1/runs/${id}/history/attempts`;
 };
 
 export const listRunAttempts = async (
@@ -1205,7 +1205,7 @@ export type downloadAttemptLogResponse =
   | downloadAttemptLogResponseError;
 
 export const getDownloadAttemptLogUrl = (id: string, attemptId: string) => {
-  return `/api/v1/runs/${id}/attempts/${attemptId}/log`;
+  return `/api/v1/runs/${id}/history/attempts/${attemptId}/log`;
 };
 
 export const downloadAttemptLog = async (

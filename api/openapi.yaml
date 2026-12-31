@@ -284,7 +284,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/Run' }
         default: { $ref: '#/components/responses/Error' }
-  /api/v1/runs/{id}/attempts:
+  /api/v1/runs/{id}/history/attempts:
     get:
       operationId: listRunAttempts
       parameters:
@@ -298,7 +298,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/AttemptHistory' }
         default: { $ref: '#/components/responses/Error' }
-  /api/v1/runs/{id}/attempts/{attemptId}/log:
+  /api/v1/runs/{id}/history/attempts/{attemptId}/log:
     get:
       operationId: downloadAttemptLog
       parameters:
