@@ -57,7 +57,6 @@ func (r *runs) restoreDecisions(service project.Service, instance uuid.UUID, app
 				branches = append(branches, w)
 			}
 		}
-		plan.app = app
 		// Resolved input can include secrets. It is never persisted across
 		// daemon restarts, so only Fail and Cancel remain available.
 		changed := false
@@ -79,7 +78,7 @@ func (r *runs) restoreDecisions(service project.Service, instance uuid.UUID, app
 				continue
 			}
 		}
-		s := plan.Scheduler(service, key, root, branches...)
+		s := plan.Scheduler(service, app, key, root, branches...)
 		r.start(runStore{db, plan}, s)
 	}
 }

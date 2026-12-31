@@ -16,6 +16,7 @@ type Graph struct {
 	Nodes            map[string]Node
 	Joins            map[string]Join
 	MaxNodeRuns      int
+	MaxParallel      int
 	WorkflowTimeout  time.Duration
 	Timeout          time.Duration
 	IncludeHumanWait bool

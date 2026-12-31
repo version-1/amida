@@ -19,10 +19,23 @@ import (
 	"github.com/version-1/amida/internal/workspace"
 )
 
-func executeAgent(ctx context.Context, app *codex.Supervisor, service project.Service, key store.RunKey, profile store.Profile, work workspace.Workspace, plan *action.AgentPlan, d engine.Dispatch, retries *sync.Map) engine.Response {
+func hasAgent(graph engine.Graph) bool {
+	for _, n := range graph.Nodes {
+		if n.Agent != nil || n.Child != nil && hasAgent(*n.Child) {
+			return true
+		}
+	}
+	return false
+}
+
+func executeAgent(ctx context.Context, app *codex.Supervisor, service project.Service, key store.RunKey, work workspace.Workspace, plan *action.AgentPlan, d engine.Dispatch, retries *sync.Map) engine.Response {
 	failure := engine.Response{Result: engine.Result{Error: engine.Execution}}
 	if app == nil {
 		return failure
+	}
+	profile, err := service.ForExecution(ctx, key.InstanceID)
+	if err != nil {
+		return engine.Response{Result: engine.Result{Error: engine.Permission}}
 	}
 	db := service.Store
 	node := d.Work.Run.ID
@@ -31,7 +44,6 @@ func executeAgent(ctx context.Context, app *codex.Supervisor, service project.Se
 	durable := context.WithoutCancel(ctx)
 	checkpoint := func() error { return db.HoldTurn(durable, d.ID) }
 	var turn *action.AgentTurn
-	var err error
 	if d.Resume != nil {
 		var r engine.Recovery
 		if d.Resume.Kind != engine.WaitingRecovery || json.Unmarshal(d.Resume.Data, &r) != nil || !r.Stopped || r.Decision != "retry" {

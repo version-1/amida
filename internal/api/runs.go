@@ -110,9 +110,8 @@ func (s server) StartRun(w http.ResponseWriter, r *http.Request, id WorkflowId) 
 		invalid(w)
 		return
 	}
-	plan.app = s.app
 	key := store.RunKey{InstanceID: instance, RunID: uuid.New()}
-	initial, err := engine.InitialState(engine.StartGraph(key.RunID.String(), plan.Start, body.Input))
+	initial, err := engine.InitialState(engine.StartGraph(key.RunID.String(), plan.Graph.Start, body.Input))
 	if err != nil {
 		invalid(w)
 		return
@@ -134,7 +133,7 @@ func (s server) StartRun(w http.ResponseWriter, r *http.Request, id WorkflowId) 
 		runError(w)
 		return
 	}
-	if err = s.launch(ctx, runStore{db, plan}, plan.Scheduler(s.service, key, root), data, initial); err != nil {
+	if err = s.launch(ctx, runStore{db, plan}, plan.Scheduler(s.service, s.app, key, root), data, initial); err != nil {
 		_ = os.RemoveAll(filepath.Dir(root.Path()))
 		runError(w)
 		return

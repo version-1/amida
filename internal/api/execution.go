@@ -83,7 +83,7 @@ func (r *runs) start(db runStore, s engine.Scheduler) {
 	s.Inbox = engine.NewHumanInbox()
 	background, cancel := context.WithCancel(context.Background())
 	job := &execution{scheduler: &s, cancel: cancel, done: make(chan struct{})}
-	if len(db.plan.agents) > 0 {
+	if hasAgent(db.plan.Graph) {
 		request := make(chan struct{})
 		job.interrupt = sync.OnceFunc(func() { close(request) })
 		s.CancelRun = request
