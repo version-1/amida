@@ -56,7 +56,7 @@ export function Projects({ current, select, settings, create }: {
     <h2>Recent projects</h2>
     {failed ? <div>Recent projects unavailable. <Button onClick={() => { setFailed(false); refresh(retry + 1); }}>Retry</Button></div>
       : !list.length && <p>No projects yet</p>}
-    {list.map(p => <button className={s.path} disabled={busy} key={p.instanceId}
+    {list.map(p => <button type="button" className={s.path} disabled={busy} key={p.instanceId}
       onClick={() => run(() => update(p, "reopen"))}>{p.path}</button>)}
     {!action && error && <p role="alert">{error}</p>}
     {action && <Modal title={action + " project"} close={close}>

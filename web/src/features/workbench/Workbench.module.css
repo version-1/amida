@@ -59,7 +59,9 @@
   gap: 6px;
   border-right: var(--line);
 }
+.rail { width: 44px; flex: none; background: var(--sidebar); border-right: var(--line); }
 .shell nav { width: 44px; }
+.projectTools { display: grid; gap: 6px; padding: 8px; border-top: var(--line); }
 .shell aside { position: relative; }
 .documents { display: grid; overflow: auto; }
 .documents button { justify-content: flex-start; }

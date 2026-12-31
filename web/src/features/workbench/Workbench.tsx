@@ -116,15 +116,17 @@ export function Workbench({ status, grid, settings, project }: {
       <button aria-label="Toggle inspector" aria-expanded={visible("Inspector")} onClick={() => toggle("Inspector")}><PanelRight /></button>
     </header>
     <div className={s.body}>
+      <div className={s.rail}>
       <nav>
-        {project && <>
-          <button aria-label="Projects" title={project.profile?.path ?? "Projects"} onClick={() => open("")}><FolderOpen /></button>
-          <button aria-label="Local settings" title="Local settings" onClick={() => openTool("Local")}><SlidersHorizontal /></button>
-        </>}
         <button aria-label="Toggle sidebar" aria-expanded={visible("Sidebar")} onClick={() => toggle("Sidebar")}><PanelLeft /></button>
         <button aria-label="New workflow" onClick={() => open(create())}><FilePlus2 /></button>
         <button aria-label="Keyboard shortcuts" onClick={() => openTool("Shortcuts")}><Keyboard /></button>
       </nav>
+      {project && <div className={s.projectTools}>
+        <button type="button" aria-label="Projects" title={project.profile?.path ?? "Projects"} onClick={() => open("")}><FolderOpen /></button>
+        <button type="button" aria-label="Local settings" title="Local settings" onClick={() => openTool("Local")}><SlidersHorizontal /></button>
+      </div>}
+      </div>
       {pane("Sidebar", <>
         <h2>Workflows</h2>
         <div className={s.documents}>
