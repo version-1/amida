@@ -30,6 +30,8 @@ const (
 type Node struct {
 	Human                               *action.Human
 	Action                              json.RawMessage
+	Local                               action.Definition
+	Artifacts                           []action.Export
 	Input                               workflow.Bindings
 	InputSchema                         *workflow.Schema
 	Child                               *Graph

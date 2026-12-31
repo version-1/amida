@@ -45,25 +45,7 @@ func TestSavedWorkflow(t *testing.T) {
 	}
 	h := handler(ctx, nil, fstest.MapFS{}, api.NewAccess("example.com", "token", p.ID), Config{Projects: service})
 	defer h.stop()
-	arrived := make(chan string, 3)
-	release := make(chan bool, 2)
-	stopped := make(chan struct{}, 3)
-	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		arrived <- string(b)
-		select {
-		case ok := <-release:
-			if !ok {
-				w.WriteHeader(400)
-				return
-			}
-			_, _ = io.WriteString(w, `{"reply":"received"}`)
-		case <-r.Context().Done():
-			stopped <- struct{}{}
-		case <-time.After(5 * time.Second):
-			w.WriteHeader(500)
-		}
-	}))
+	endpoint, arrived, release, stopped := runEndpoint()
 	defer endpoint.Close()
 	const path = "workflows/example/run.yaml"
 	definition := fmt.Sprintf(`name: report
@@ -105,25 +87,7 @@ root:
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := func(router routes, method, url, body string, status int, dst any) string {
-		t.Helper()
-		client, disconnect := context.WithCancel(ctx)
-		req := httptest.NewRequestWithContext(client, method, "/api/v1/"+url, strings.NewReader(body))
-		req.Header.Set("Authorization", "Bearer token")
-		req.Header.Set("Content-Type", "application/json")
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-		disconnect()
-		if rec.Code != status {
-			t.Fatalf("%s %s: %d %s", method, url, rec.Code, rec.Body.String())
-		}
-		if dst != nil {
-			if err := json.Unmarshal(rec.Body.Bytes(), dst); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return rec.Body.String()
-	}
+	request := runRequester(t)
 	var list []api.Workflow
 	request(h, "GET", "workflows", "", 200, &list)
 	if len(list) != 1 || list[0].ProjectId != p.ProjectID.String() {
@@ -163,19 +127,7 @@ root:
 		}
 		return url
 	}
-	wait := func(url, status string) api.Run {
-		t.Helper()
-		var run api.Run
-		for end := time.Now().Add(4 * time.Second); time.Now().Before(end); {
-			request(h, "GET", url, "", 200, &run)
-			if run.Status == status {
-				return run
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
-		t.Fatalf("want %s: %+v", status, run)
-		return run
-	}
+	wait := runWaiter(t, h)
 	url := launch()
 	for _, suffix := range []string{"", "/history"} {
 		request(foreign, "GET", url+suffix, "", 404, nil)
@@ -275,25 +227,7 @@ root:
 	if _, err = service.SaveFile(ctx, p.ID, path, definition, ""); err != nil {
 		t.Fatal(err)
 	}
-	request := func(router routes, method, url, body string, status int, dst any) string {
-		t.Helper()
-		client, disconnect := context.WithCancel(ctx)
-		req := httptest.NewRequestWithContext(client, method, "/api/v1/"+url, strings.NewReader(body))
-		req.Header.Set("Authorization", "Bearer token")
-		req.Header.Set("Content-Type", "application/json")
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-		disconnect()
-		if rec.Code != status {
-			t.Fatalf("%s %s: %d %s", method, url, rec.Code, rec.Body.String())
-		}
-		if dst != nil {
-			if err := json.Unmarshal(rec.Body.Bytes(), dst); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return rec.Body.String()
-	}
+	request := runRequester(t)
 	var list []api.Workflow
 	request(h, "GET", "workflows", "", 200, &list)
 	if len(list) != 1 || list[0].ProjectId != p.ProjectID.String() {
@@ -338,5 +272,214 @@ root:
 	request(h, "GET", url, "", 200, &run)
 	if run.Status != "succeeded" || run.Output == nil || (*run.Output)["approved"] != false {
 		t.Fatal(run)
+	}
+}
+
+type runRequest func(routes, string, string, string, int, any) string
+
+func runRequester(t *testing.T) runRequest {
+	ctx := t.Context()
+	return func(router routes, method, url, body string, status int, dst any) string {
+		t.Helper()
+		client, disconnect := context.WithCancel(ctx)
+		req := httptest.NewRequestWithContext(client, method, "/api/v1/"+url, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer token")
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		disconnect()
+		if rec.Code != status {
+			t.Fatalf("%s %s: %d %s", method, url, rec.Code, rec.Body.String())
+		}
+		if dst != nil {
+			if err := json.Unmarshal(rec.Body.Bytes(), dst); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return rec.Body.String()
+	}
+}
+
+func runWaiter(t *testing.T, h routes) func(string, string) api.Run {
+	request := runRequester(t)
+	return func(url, status string) api.Run {
+		t.Helper()
+		var run api.Run
+		for end := time.Now().Add(4 * time.Second); time.Now().Before(end); {
+			request(h, "GET", url, "", 200, &run)
+			if run.Status == status {
+				return run
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("want %s: %+v", status, run)
+		return run
+	}
+}
+
+func runEndpoint() (*httptest.Server, <-chan string, chan<- bool, <-chan struct{}) {
+	arrived := make(chan string, 3)
+	release := make(chan bool, 2)
+	stopped := make(chan struct{}, 3)
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		arrived <- string(b)
+		select {
+		case ok := <-release:
+			if !ok {
+				w.WriteHeader(400)
+				return
+			}
+			_, _ = io.WriteString(w, `{"reply":"received"}`)
+		case <-r.Context().Done():
+			stopped <- struct{}{}
+		case <-time.After(5 * time.Second):
+			w.WriteHeader(500)
+		}
+	}))
+	return endpoint, arrived, release, stopped
+}
+
+func TestSavedChildGraphs(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	service := project.Service{Store: db}
+	p, err := service.Create(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := handler(ctx, nil, fstest.MapFS{}, api.NewAccess("example.com", "token", p.ID), Config{Projects: service})
+	defer h.stop()
+	endpoint, arrived, release, stopped := runEndpoint()
+	defer endpoint.Close()
+
+	if _, err = service.Trust(ctx, p.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	request, wait := runRequester(t), runWaiter(t, h)
+	save := func(path, data, base string) string {
+		t.Helper()
+		f, err := service.SaveFile(ctx, p.ID, path, data, base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.Version
+	}
+	save("workflows/run.yaml", fmt.Sprintf(`name: nested
+max_parallel: 1
+root:
+  input: {}
+  output: {}
+  publish:
+    report: ${nodes.call.output.report}
+    result: ${nodes.check.output}
+  start: write
+  nodes:
+    - id: write
+      action: {type: command, command: /bin/sh, args: ["-c", "echo parent > marker; echo null"]}
+    - id: call
+      action:
+        type: graph
+        workspace: inherit
+        inline:
+          input: {}
+          output: {}
+          publish: {report: '${nodes.call.output.report}'}
+          start: write
+          nodes:
+            - id: write
+              action: {type: http, method: GET, url: "%s"}
+            - id: mark
+              action: {type: command, command: /bin/sh, args: ["-c", "grep -qx parent marker && echo inherited > marker && echo null"]}
+            - id: call
+              input: {value: '${nodes.write.output.reply}'}
+              action: {type: graph, workspace: isolated, shared: {path: graphs/report.yaml, version: latest}}
+          edges: [{from: write, to: mark}, {from: mark, to: call}]
+    - id: check
+      action: {type: command, command: /bin/sh, args: ["-c", "grep -qx inherited marker && echo true"]}
+  edges: [{from: write, to: call}, {from: call, to: check}]
+`, endpoint.URL), "")
+	var list []api.Workflow
+	request(h, "GET", "workflows", "", 200, &list)
+	start := "workflows/" + list[0].WorkflowId + "/runs"
+	body := fmt.Sprintf(`{"version":%d}`, list[0].Version)
+	request(h, "POST", start, body, 400, nil)
+	if ids, err := db.RunIDs(ctx, p.ID); err != nil || len(ids) != 0 {
+		t.Fatal(ids, err)
+	}
+	const path = "graphs/report.yaml"
+	const shared = `input: {required: [value]}
+output: {required: [report]}
+publish: {report: '${nodes.write.artifacts.report}'}
+start: write
+nodes:
+  - id: write
+    input: {text: '${input.value}'}
+    input_schema: {required: [text]}
+    output: {type: boolean}
+    action: {type: command, command: /bin/sh, args: ["-c", "grep -qx inherited marker && cat > marker && echo true"]}
+    artifacts: [{name: report, path: marker}]
+`
+	version := save(path, strings.Replace(shared, "command: /bin/sh", "command: ' '", 1), "")
+	request(h, "POST", start, body, 400, nil)
+	if ids, err := db.RunIDs(ctx, p.ID); err != nil || len(ids) != 0 {
+		t.Fatal(ids, err)
+	}
+	version = save(path, shared, version)
+	launch := func() string {
+		t.Helper()
+		var run api.Run
+		request(h, "POST", start, body, 201, &run)
+		url := "runs/" + run.RunId
+		select {
+		case <-arrived:
+		case <-time.After(4 * time.Second):
+			t.Fatal(request(h, "GET", url, "", 200, nil))
+		}
+		return url
+	}
+	url := launch()
+	save(path, strings.Replace(shared, "echo true", "exit 1", 1), version)
+	release <- true
+	run := wait(url, "succeeded")
+	if run.Output == nil || (*run.Output)["result"] != true {
+		t.Fatal(run)
+	}
+	snap, err := db.ReadRun(ctx, store.RunKey{InstanceID: p.ID, RunID: uuid.MustParse(run.RunId)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Root and inline each call once, and the shared graph runs one leaf.
+	if len(snap.Attempts) != 7 {
+		t.Fatalf("unexpected node runs: %d", len(snap.Attempts))
+	}
+	for id, attempts := range snap.Attempts {
+		if len(attempts) != 1 {
+			t.Fatalf("%s: got %d attempts", id, len(attempts))
+		}
+	}
+	id := (*run.Output)["report"].(map[string]any)["artifact_id"].(string)
+	if got := request(h, "GET", "artifacts/"+id+"/content", "", 200, nil); got != `{"text":"received"}` {
+		t.Fatal(got)
+	}
+	url = launch()
+	release <- true
+	if wait(url, "failed").Output != nil {
+		t.Fatal("failed child published output")
+	}
+	url = launch()
+	request(h, "POST", url+"/cancel", "", 202, nil)
+	if wait(url, "cancelled").Output != nil {
+		t.Fatal("cancelled child published output")
+	}
+	select {
+	case <-stopped:
+	case <-time.After(3 * time.Second):
+		t.Fatal("child HTTP still running")
 	}
 }
