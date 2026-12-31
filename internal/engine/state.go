@@ -26,11 +26,12 @@ const (
 
 // Node is the fixed definition for the current run, with only outgoing edges.
 type Node struct {
-	Output    *workflow.Schema
-	Retry     RetryPolicy
-	OnFailure FailurePolicy
-	Required  *bool
-	Edges     []Edge
+	Timeout, ActionTimeout, WaitTimeout time.Duration
+	Output                              *workflow.Schema
+	Retry                               RetryPolicy
+	OnFailure                           FailurePolicy
+	Required                            *bool
+	Edges                               []Edge
 }
 
 type Edge struct {

@@ -23,19 +23,22 @@ type RunKey struct {
 // RunState is the scheduler's checkpoint. Keys identify executions, not
 // definition nodes, so repeated invocations can coexist.
 type RunState struct {
-	Status    string
-	Data      json.RawMessage `json:",omitempty"`
-	Remaining *time.Duration
-	Nodes     map[string]NodeState
-	Branches  map[string]BranchState
-	Waits     map[string]WaitState
+	Status         string
+	Data           json.RawMessage `json:",omitempty"`
+	Remaining      *time.Duration  // Workflow
+	GraphRemaining *time.Duration
+	MeasuredAt     time.Time
+	Nodes          map[string]NodeState
+	Branches       map[string]BranchState
+	Waits          map[string]WaitState
 }
 
 type NodeState struct {
-	NodeID    string
-	Status    string
-	Remaining *time.Duration
-	Data      json.RawMessage `json:",omitempty"`
+	NodeID          string
+	Status          string
+	Remaining       *time.Duration
+	ActionRemaining *time.Duration
+	Data            json.RawMessage `json:",omitempty"`
 }
 
 type BranchState struct {

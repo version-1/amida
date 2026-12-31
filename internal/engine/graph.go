@@ -8,9 +8,12 @@ import (
 
 // Graph is fixed for a run. Joins are keyed by target Node ID.
 type Graph struct {
-	Nodes       map[string]Node
-	Joins       map[string]Join
-	MaxNodeRuns int
+	Nodes            map[string]Node
+	Joins            map[string]Join
+	MaxNodeRuns      int
+	WorkflowTimeout  time.Duration
+	Timeout          time.Duration
+	IncludeHumanWait bool
 }
 
 type WorkStatus string
@@ -47,6 +50,7 @@ type GraphRun struct {
 	Forks         map[string]*Fork
 	Started       int
 	LimitExceeded bool
+	Expired       string
 }
 
 func StartGraph(id, start string, input any) *GraphRun {
@@ -104,7 +108,7 @@ func (g *GraphRun) Outcome() Status {
 	if len(g.Pending) > 0 {
 		return ""
 	}
-	if g.LimitExceeded || g.State.HasFailure() {
+	if g.Expired != "" || g.LimitExceeded || g.State.HasFailure() {
 		return Failed
 	}
 	return Succeeded
@@ -113,6 +117,10 @@ func (g *GraphRun) Outcome() Status {
 // Complete consumes a scheduler-verified attempt or cancellation acknowledgement.
 // The scheduler filters stale attempt IDs before calling, as for Decide.
 func (g *GraphRun) Complete(graph Graph, id string, result Result) Change {
+	return g.finish(graph, id, result, false)
+}
+
+func (g *GraphRun) finish(graph Graph, id string, result Result, backoffExpired bool) Change {
 	for i, w := range g.Pending {
 		if w.Run.ID != id || (w.Phase != Running && w.Phase != Cancelling) {
 			continue
@@ -121,7 +129,18 @@ func (g *GraphRun) Complete(graph Graph, id string, result Result) Change {
 		var c Change
 		if w.Phase == Running {
 			g.State.Run = w.Run
-			c.Decision = Decide(graph.Nodes[w.Run.NodeID], g.State, result)
+			node := graph.Nodes[w.Run.NodeID]
+			if backoffExpired {
+				// No new invocation took place while the retry was queued.
+				c.Decision.State = g.State
+				c.Decision.State.Run.RetryAt = time.Time{}
+				c.Decision.fail(node, Timeout)
+				if !c.Decision.State.CancelRequested {
+					c.Decision.route(node)
+				}
+			} else {
+				c.Decision = Decide(node, g.State, result)
+			}
 			g.State = c.State
 			switch {
 			case c.State.Run.Status == Retrying:
