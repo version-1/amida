@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -42,6 +43,13 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config C
 	defer func() { _ = listener.Close() }()
 
 	token := cli.NewToken()
+	mask := new(project.Mask)
+	mask.Add(token)
+	config.Projects.Secrets = project.NewSecrets(config.Dir, project.OSKeychain{}, mask)
+	logger := mask.Logger(os.Stderr)
+	previous := slog.Default()
+	slog.SetDefault(logger)
+	defer slog.SetDefault(previous)
 	dir := filepath.Join(config.Dir, "run")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -61,6 +69,7 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config C
 	access := api.NewAccess(listener.Addr().String(), token, config.Instance)
 
 	server := &http.Server{
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		Handler:           handler(assets, access, config),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       time.Minute,

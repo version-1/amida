@@ -6,6 +6,50 @@ security:
   - LocalToken: []
   - BrowserSession: []
 paths:
+  /api/v1/secrets:
+    get:
+      operationId: listSecrets
+      responses:
+        '200':
+          description: Names for the authenticated instance
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/SecretRef' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/secrets/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/SecretRef' }
+    put:
+      operationId: putSecret
+      security:
+        - LocalToken: []
+        - BrowserSession: []
+          CSRF: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [value]
+              properties:
+                value: { type: string, minLength: 1, maxLength: 2560, writeOnly: true, description: At most 2560 UTF-8 bytes }
+      responses:
+        '204': { description: Stored in the OS keychain }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: revokeSecret
+      security:
+        - LocalToken: []
+        - BrowserSession: []
+          CSRF: []
+      responses:
+        '204': { description: Revoked }
+        default: { $ref: '#/components/responses/Error' }
   /api/v1/session:
     post:
       operationId: createSession
@@ -386,6 +430,10 @@ components:
         name: { type: string, minLength: 1 }
         notice: { type: string, enum: [Approval, Failed] }
         approvalId: { type: string }
+    SecretRef:
+      type: string
+      pattern: '^[A-Za-z_][A-Za-z0-9_-]*$'
+      maxLength: 120
     ProjectId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
     WorkflowId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
     RunId: { type: string, pattern: '^[A-Za-z0-9_-]+$' }
