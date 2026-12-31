@@ -1,0 +1,89 @@
+.button, .primary, .input {
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  transition: background-color var(--duration), border-color var(--duration);
+}
+
+.button, .primary, .status, .error {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.button, .primary { cursor: pointer; }
+.primary {
+  color: white;
+  background: #4f46e5;
+  border-color: transparent;
+}
+
+.button:enabled:is(:hover, [data-preview="hover"]) { background: var(--elevated); }
+.button:enabled:is(:active, [data-preview="pressed"]) { background: var(--border); }
+.primary:enabled:is(:hover, [data-preview="hover"]) { background: #4338ca; }
+.primary:enabled:is(:active, [data-preview="pressed"]) { background: #3730a3; }
+
+:is(.button, .primary, .input):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.field, .field label { display: grid; gap: 8px; }
+.input { min-width: 0; background: var(--background); }
+.input:enabled:is(:hover, [data-preview="hover"]) { border-color: var(--secondary); }
+.input[aria-invalid="true"]:enabled { border-color: var(--red); }
+.error { justify-content: start; color: var(--red); font-size: 12px; }
+
+.status {
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--secondary);
+}
+
+.status[data-status="running"] { color: var(--blue); }
+.status[data-status="success"] { color: var(--green); }
+.status[data-status="failed"] { color: var(--red); }
+.status[data-status="waiting"] { color: var(--amber); }
+
+.anchor { display: inline-block; position: relative; }
+.menu, .dialog {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #0003;
+}
+
+.menu {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 4px);
+  inset-inline-start: 0;
+  min-width: 100%;
+  padding: 4px;
+  display: grid;
+}
+
+.menu button {
+  white-space: nowrap;
+  justify-content: start;
+  border-color: transparent;
+}
+
+.dialog { padding: 20px; width: min(360px, 80vw); }
+.dialog::backdrop { background: #0007; }
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.title h2 { font-size: 16px; font-weight: 500; margin: 0; }
