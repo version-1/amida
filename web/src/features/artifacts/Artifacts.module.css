@@ -1,0 +1,59 @@
+.list {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.list button,
+.metadata button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-content: flex-start;
+  text-align: left;
+}
+.list small {
+  display: block;
+  font-size: 11px;
+  margin-top: 4px;
+}
+.preview {
+  background: var(--surface);
+  padding: 24px;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.preview pre {
+  background: var(--sidebar);
+  border: var(--line);
+  border-radius: 6px;
+  padding: 20px;
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.metadata dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  align-items: baseline;
+}
+.metadata dt {
+  color: var(--secondary);
+}
+.metadata dd {
+  margin: 0;
+}
+.run {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.metadata {
+  overflow-wrap: anywhere;
+  padding: 10px;
+}
+.metadata dt {
+  margin-top: 10px;
+}
+.metadata button {
+  max-width: 100%;
+}
