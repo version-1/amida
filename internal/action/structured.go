@@ -142,6 +142,7 @@ func (e Executor) StartAgent(ctx context.Context, p *AgentPlan, run AgentRun, se
 	if err != nil {
 		return nil, err
 	}
+	a.RunID = run.RunID.String()
 	a.Session = p.session
 	a.Turn = codex.TurnRequest{AttemptID: a.Turn.AttemptID, Cwd: t.work.Path(), Action: p.settings, Input: []json.RawMessage{item}, OutputSchema: bytes.Clone(p.schema)}
 	t.diagnostics = server.Diagnostics(t.source.RunKey, a.GraphRunID, a.NodeRunID, secrets)

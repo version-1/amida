@@ -55,6 +55,17 @@ type CodexAttempt struct {
 	Active     int64
 }
 
+type CodexRequestApproval struct {
+	ID         string
+	InstanceID string
+	Generation int64
+	RequestID  string
+	Details    string
+	Deadline   int64
+	Status     string
+	Decision   string
+}
+
 type CodexSession struct {
 	InstanceID    string
 	SessionKey    string

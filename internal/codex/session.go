@@ -22,6 +22,8 @@ type TurnRequest struct {
 	Action         Settings
 	Input          []json.RawMessage
 	OutputSchema   json.RawMessage
+
+	RunID, NodeID string
 }
 
 var ErrConfiguration = errors.New("invalid codex turn configuration")
@@ -164,6 +166,19 @@ func (s *Supervisor) StartTurn(ctx context.Context, db *store.Store, key store.S
 	if err != nil {
 		// A lost reply or failed binding does not prove the server is idle.
 		return nil, errors.Join(err, recoverAttempt())
+	}
+	if b := s.Approvals; b != nil && r.NodeID != "" && r.RunID != "" {
+		k := turnKey{t.generation, scope}
+		wait := ApprovalWait(ctx)
+		b.bind(k, approvalOrigin{store.Approval{InstanceID: instance, ProjectID: profile.ProjectID, RunID: r.RunID, NodeID: r.NodeID, AttemptID: r.AttemptID}, ctx, wait})
+		complete := finish
+		stop := context.AfterFunc(t.ctx, func() { b.finish(k, "disconnected") })
+		finish = func(ctx context.Context) error {
+			if stop() {
+				b.finish(k, "cancelled")
+			}
+			return complete(ctx)
+		}
 	}
 	active = true
 	return &ActiveTurn{Scope: scope, Generation: t.generation, Transport: t, finish: finish}, nil

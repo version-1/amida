@@ -15,6 +15,7 @@ import (
 // Pop the joined branch before resolving the next session.
 type AgentAttempt struct {
 	InstanceID                     uuid.UUID
+	RunID                          string
 	GraphRunID, NodeRunID, Session string
 	BranchPath                     []string
 	Turn                           codex.TurnRequest
@@ -41,6 +42,11 @@ func (a AgentAttempt) Start(ctx context.Context, server *codex.Supervisor, db *s
 	key, err := a.sessionKey()
 	if err != nil {
 		return nil, err
+	}
+	a.Turn.NodeID = a.NodeRunID
+	a.Turn.RunID = a.RunID
+	if a.Turn.RunID == "" {
+		a.Turn.RunID = a.GraphRunID
 	}
 	return server.StartTurn(ctx, db, key, a.Turn, checkpoint)
 }

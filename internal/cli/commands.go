@@ -49,7 +49,8 @@ func AddCommands(root *cobra.Command, port *uint16) {
 	workflow := &cobra.Command{Use: "workflow", Short: "List saved workflows"}
 	run := &cobra.Command{Use: "run", Short: "Start and monitor runs"}
 	artifact := &cobra.Command{Use: "artifact", Short: "List and download artifacts"}
-	root.AddCommand(project, workflow, run, artifact)
+	approval := &cobra.Command{Use: "approval", Short: "Inspect and answer Codex approvals"}
+	root.AddCommand(project, workflow, run, artifact, approval)
 	add := func(parent *cobra.Command, use, help string, scoped bool, action func(*session, []string) error) *cobra.Command {
 		var instance string
 		cmd := &cobra.Command{Use: use, Short: help, Args: cobra.ExactArgs(len(strings.Fields(use)) - 1), RunE: func(cmd *cobra.Command, args []string) error {
@@ -74,6 +75,22 @@ func AddCommands(root *cobra.Command, port *uint16) {
 		parent.AddCommand(cmd)
 		return cmd
 	}
+	add(approval, "list", "Show approval requests and available decisions", true, func(s *session, _ []string) error {
+		if err := s.verify(); err != nil {
+			return err
+		}
+		return s.display("GET", "approvals", nil, &[]api.ApprovalRecord{})
+	})
+	add(approval, "answer ID DECISION", "Record a decision for a pending request", true, func(s *session, a []string) error {
+		id, err := uuid.Parse(a[0])
+		if err != nil || a[1] == "" {
+			return errInvalid
+		}
+		if err = s.verify(); err != nil {
+			return err
+		}
+		return s.display("POST", "approvals/"+id.String(), api.AnswerApprovalJSONBody{Decision: a[1]}, &map[string]string{})
+	})
 	add(project, "register DIR", "Register an existing project on a management daemon", false, func(s *session, a []string) error {
 		path, err := filepath.Abs(a[0])
 		if err != nil {

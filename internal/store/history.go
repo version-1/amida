@@ -34,6 +34,7 @@ type RunState struct {
 }
 
 type NodeState struct {
+	Approvals       int `json:",omitempty"`
 	NodeID          string
 	Status          string
 	Remaining       *time.Duration
@@ -61,6 +62,7 @@ type Attempt struct {
 	Result    json.RawMessage `json:",omitempty"`
 }
 
+const WaitingApproval = "waiting_approval"
 const AttemptRunning = "running"
 const HumanApproval = "human_approval"
 
@@ -150,13 +152,20 @@ func (s *Store) UpdateRun(ctx context.Context, key RunKey, update RunUpdate) err
 		return errors.New("empty run status")
 	}
 	if update.Attempt != nil {
+		// A Codex approval pauses the worker's budget but leaves its
+		// invocation active. Validate completion against that same attempt.
+		id := update.Attempt.NodeRunID
+		if node := current.State.Nodes[id]; node.Status == WaitingApproval {
+			node.Status = AttemptRunning
+			current.State.Nodes[id] = node
+		}
 		if err := current.applyAttempt(*update.Attempt, update.State); err != nil {
 			return err
 		}
 	}
 	// A state-only update must not bypass the worker ID check.
 	for id, attempts := range current.Attempts {
-		if attempts[len(attempts)-1].Status == AttemptRunning && update.State.Nodes[id].Status != AttemptRunning {
+		if attempts[len(attempts)-1].Status == AttemptRunning && update.State.Nodes[id].Status != AttemptRunning && update.State.Nodes[id].Status != WaitingApproval {
 			return ErrStaleAttempt
 		}
 	}

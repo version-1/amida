@@ -61,6 +61,25 @@ func (t *Transport) notify(m message) error {
 		t.logger.Warn("unknown codex notification", "method", m.Method)
 		return nil
 	}
+	if m.Method == "serverRequest/resolved" {
+		// Resolution can arrive before the request goroutine binds to its Turn.
+		var n generated.ServerRequestResolvedNotification
+		if err := json.Unmarshal(m.Params, &n); err != nil {
+			return err
+		}
+		t.mu.Lock()
+		if p, ok := t.serving[RequestKey{t.generation, string(n.RequestID)}]; ok && n.ThreadID != "" && p.thread == n.ThreadID {
+			select {
+			case <-p.resolved:
+			default:
+				close(p.resolved)
+			}
+		}
+		t.mu.Unlock()
+		if h := t.handlers[m.Method]; h != nil {
+			_, _ = h(t.ctx, Request{RequestKey: RequestKey{Generation: t.generation}, Method: m.Method, Params: m.Params})
+		}
+	}
 	thread, turn, err := generated.NotificationIDs(m.Method, m.Params)
 	if err != nil {
 		return err

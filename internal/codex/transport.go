@@ -29,8 +29,14 @@ type RequestKey struct {
 }
 type Request struct {
 	RequestKey
-	Method string
-	Params json.RawMessage
+	Method   string
+	Params   json.RawMessage
+	resolved <-chan struct{}
+}
+
+type servingRequest struct {
+	thread   string
+	resolved chan struct{}
 }
 
 // Handler must respect cancellation when the connection closes.
@@ -63,7 +69,7 @@ type Transport struct {
 	mu        sync.Mutex
 	next      uint64
 	pending   map[RequestKey]chan message
-	serving   map[RequestKey]bool
+	serving   map[RequestKey]servingRequest
 }
 
 // Open takes ownership of stream. Close must interrupt both Read and Write.
@@ -75,7 +81,7 @@ func Open(ctx context.Context, stream io.ReadWriteCloser, generation uint64, inf
 	}
 	t := &Transport{generation: generation, stream: stream, handlers: maps.Clone(handlers), logger: logger,
 		ctx: lifetime, cancel: cancel, writes: make(chan write), events: newEventQueue(),
-		pending: make(map[RequestKey]chan message), serving: make(map[RequestKey]bool)}
+		pending: make(map[RequestKey]chan message), serving: make(map[RequestKey]servingRequest)}
 	go t.writeLoop()
 	go t.readLoop()
 	var result generated.InitializeResponse
@@ -207,14 +213,17 @@ func (t *Transport) readLoop() {
 		key := RequestKey{t.generation, string(m.ID)}
 		if m.Method != "" {
 			t.mu.Lock()
-			duplicate := t.serving[key]
-			t.serving[key] = true
+			_, duplicate := t.serving[key]
+			var scope struct{ ThreadID string }
+			_ = json.Unmarshal(m.Params, &scope)
+			pending := servingRequest{scope.ThreadID, make(chan struct{})}
+			t.serving[key] = pending
 			t.mu.Unlock()
 			if duplicate {
 				t.stop(errors.New("duplicate active server request ID"))
 				return
 			}
-			go t.serve(key, m)
+			go t.serve(key, m, pending.resolved)
 			continue
 		}
 		t.mu.Lock()
@@ -227,14 +236,14 @@ func (t *Transport) readLoop() {
 	}
 }
 
-func (t *Transport) serve(key RequestKey, m message) {
+func (t *Transport) serve(key RequestKey, m message, resolved <-chan struct{}) {
 	defer func() { t.mu.Lock(); delete(t.serving, key); t.mu.Unlock() }()
 	reply := message{ID: m.ID}
 	handler := t.handlers[m.Method]
 	if handler == nil || !generated.KnownServerRequest(m.Method) {
 		reply.Error = &RPCError{Code: -32601, Message: "Method not found"}
 	} else {
-		result, rpcErr := handler(t.ctx, Request{key, m.Method, m.Params})
+		result, rpcErr := handler(t.ctx, Request{key, m.Method, m.Params, resolved})
 		reply.Error = rpcErr
 		if rpcErr == nil {
 			data, err := json.Marshal(result)
@@ -244,6 +253,11 @@ func (t *Transport) serve(key RequestKey, m message) {
 				reply.Result = data
 			}
 		}
+	}
+	select {
+	case <-resolved:
+		return
+	default:
 	}
 	if err := t.send(t.ctx, reply); err != nil {
 		t.stop(err)

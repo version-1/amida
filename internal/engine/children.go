@@ -69,7 +69,7 @@ func (c *checkpoint) frames(s Scheduler, now time.Time) ([]*frame, error) {
 				if !child.counting && child.run.Outcome() == "" {
 					continue
 				}
-			} else if w.Phase == Waiting && !c.includeWait {
+			} else if (w.Phase == Waiting || c.State.Nodes[w.Run.ID].Status == store.WaitingApproval) && !c.includeWait {
 				continue
 			}
 			f.counting = true

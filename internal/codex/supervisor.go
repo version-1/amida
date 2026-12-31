@@ -23,6 +23,7 @@ type Supervisor struct {
 	saveErr   error
 	command   func() *exec.Cmd
 	delay     time.Duration
+	Approvals *Approvals
 }
 
 func NewSupervisor() *Supervisor { return NewSupervisorWithMask(new(project.Mask)) }
@@ -48,6 +49,9 @@ func (s *Supervisor) Start(parent context.Context) {
 	defer s.mu.Unlock()
 	if s.stopped || s.cancel != nil || s.saveErr != nil || parent.Err() != nil {
 		return
+	}
+	if s.status.State == "idle" && s.Approvals == nil {
+		s.Approvals, _ = parent.Value(approvalsKey{}).(*Approvals)
 	}
 	ctx, cancel := context.WithCancel(parent)
 	s.cancel = cancel
@@ -153,10 +157,13 @@ func (s *Supervisor) once(ctx context.Context) (healthy bool, unavailable *Statu
 		return false, nil, nil
 	}
 	s.status.Generation++
+	if s.Approvals != nil {
+		s.status.Generation = max(s.status.Generation, uint64(time.Now().UnixMicro()))
+	}
 	generation := s.status.Generation
 	s.mu.Unlock()
 	defer reap(cmd)
-	t, status, err := connectProcess(ctx, pipes, generation)
+	t, status, err := connectProcess(ctx, pipes, generation, s.Approvals)
 	if err != nil {
 		return false, nil, nil
 	}

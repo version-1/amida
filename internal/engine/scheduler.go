@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/version-1/amida/internal/codex"
 	"github.com/version-1/amida/internal/store"
 )
 
@@ -35,6 +36,7 @@ type Response struct {
 type Notification struct {
 	RunID, AttemptID string
 	Resume           bool
+	approvalDelta    int
 	Response
 }
 
@@ -202,6 +204,13 @@ loop:
 					}
 					child, cancel := c.workerContext(ctx, w.Run.ID)
 					workers[job.ID] = cancel
+					child = codex.WithApprovalWait(child, func(delta int) {
+						select {
+						case done <- Notification{RunID: job.Work.Run.ID, AttemptID: job.ID, approvalDelta: delta}:
+						case <-child.Done():
+						}
+					})
+
 					go func() {
 						var response Response
 						if child.Err() == nil {
@@ -245,7 +254,9 @@ func (c *checkpoint) reconcile(frames []*frame, workers map[string]context.Cance
 				continue
 			}
 			if w.Phase == Running || w.Phase == Cancelling {
-				busy++
+				if c.State.Nodes[w.Run.ID].Status != store.WaitingApproval {
+					busy++
+				}
 				if w.Phase == Running {
 					active[c.latest(w.Run.ID).ID] = true
 				}
@@ -295,6 +306,16 @@ func (s Scheduler) accept(ctx context.Context, c *checkpoint, n *Notification, c
 	for _, w := range c.current().Pending {
 		if w.Child != nil || w.Run.ID != n.RunID {
 			continue
+		}
+		if n.approvalDelta != 0 && w.Phase == Running && a.Status == store.AttemptRunning {
+			node := c.State.Nodes[n.RunID]
+			node.Approvals = max(0, node.Approvals+n.approvalDelta)
+			c.State.Nodes[n.RunID] = node
+			kind := "waiting_approval"
+			if node.Approvals == 0 {
+				kind = "approval_closed"
+			}
+			return s.save(ctx, c, a, kind, nil)
 		}
 		if n.Resume {
 			if c.State.Waits[n.RunID].Kind == store.HumanApproval {

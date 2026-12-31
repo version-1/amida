@@ -71,6 +71,9 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config C
 	if writeErr != nil {
 		return writeErr
 	}
+	if config.Projects.Store != nil && config.Instance != uuid.Nil {
+		ctx = codex.WithApprovals(ctx, codex.NewApprovals(config.Projects.Store, mask, 30*time.Minute))
+	}
 	access := api.NewAccess(listener.Addr().String(), token, config.Instance)
 
 	app := codex.NewSupervisorWithMask(mask)
