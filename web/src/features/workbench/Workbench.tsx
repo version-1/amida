@@ -111,11 +111,7 @@ export function Workbench({ status: daemon, grid, settings, project }: {
     setModal(undefined);
   }
   const [channel, setChannel] = useState("Logs");
-  const status = <>
-    <span>{daemon}</span>
-    {project?.profile && <span className={s.instance} title={project.profile.path}>{project.profile.path}</span>}
-    {project && <span>{project.connection}</span>}
-  </>;
+  const status = [daemon, project?.connection, project?.profile?.path].filter(Boolean).join(" · ");
   return <div className={s.shell}>
     <header>
       <Boxes /><strong>Amida</strong>
@@ -177,7 +173,7 @@ export function Workbench({ status: daemon, grid, settings, project }: {
         {pane("Panel", <>
           <div className={s.row}>{["Logs", "Output", "Problems"].map(name =>
             <button key={name} aria-pressed={name === channel} onClick={() => setChannel(name)}>{name}</button>)}</div>
-          <p>{channel === "Logs" ? "Connection · " + daemon : "No " + channel.toLowerCase()}</p>
+          <p>{channel === "Logs" ? "Connection · " + status : "No " + channel.toLowerCase()}</p>
         </>)}
       </div>
       {pane("Inspector", <><h2>Inspector</h2><p>{active?.selection ?? "Nothing selected"}</p>
