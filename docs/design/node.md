@@ -16,6 +16,24 @@ Given the same definition, inputs, execution state, and attempt result, a Node a
 
 To support new kinds of tasks, add Action types. Every type accepts inputs and returns outputs or a classified error.
 
+## Human responses
+
+Omitting `action.input` retains the behavior of existing waits. Send either `{"approved":true}` or `{"approved":false}`. To request text, specify the input on the Action.
+
+```yaml
+- id: ask
+  action:
+    type: human
+    prompt: Title of the article to publish
+    input: {type: text, max_length: 80}
+```
+
+`max_length` is an integer from 1 to 1024 and counts Unicode code points. Empty and whitespace-only answers are invalid. A response such as `{"value":"Spring news"}` preserves the exact text, including surrounding whitespace. Subsequent Nodes can read `${nodes.ask.output.value}`.
+
+Use `amida human list RUN --instance ID` to see pending requests and input constraints. Submit text in R07 or with `amida human answer RUN REQUEST TEXT --instance ID`. Answers are stored in run results. Keep secrets out of them.
+
+Only the first response satisfying the saved constraints and the Node output schema is committed. Invalid answers leave the request pending. Expired and resolved requests reject further answers.
+
 ## Running a Node
 
 1. Once the [join condition](execution.md) is met, resolve and validate the inputs.

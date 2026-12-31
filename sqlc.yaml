@@ -1,0 +1,9 @@
+version: "2"
+sql:
+  - engine: sqlite
+    schema: migrations
+    queries: [internal/store/queries.sql, internal/store/profiles.sql]
+    gen:
+      go:
+        package: db
+        out: internal/store/internal/db

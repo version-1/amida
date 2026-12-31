@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "root"],
+  "properties": {
+    "name": { "$ref": "#/$defs/text" },
+    "description": { "type": "string" },
+    "max_parallel": { "$ref": "#/$defs/positive" },
+    "timeout_ms": { "$ref": "#/$defs/positive" },
+    "include_human_wait": { "type": "boolean", "default": false },
+    "root": { "$ref": "#/$defs/graph" }
+  },
+  "$defs": {
+    "positive": { "type": "integer", "minimum": 1 },
+    "text": { "type": "string", "pattern": "\\S" },
+    "id": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$" },
+    "schema": { "$ref": "https://json-schema.org/draft/2020-12/schema" },
+    "graph": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "nodes", "input", "output", "publish"],
+      "properties": {
+        "start": { "$ref": "#/$defs/id" },
+        "input": { "$ref": "#/$defs/schema" },
+        "output": { "$ref": "#/$defs/schema" },
+        "publish": {
+          "$ref": "#/$defs/bindings",
+          "type": "object",
+          "additionalProperties": { "not": { "type": "object", "required": ["secret"] } }
+        },
+        "timeout_ms": { "$ref": "#/$defs/positive" },
+        "max_node_runs": { "$ref": "#/$defs/positive" },
+        "nodes": {
+          "type": "array", "minItems": 1,
+          "items": { "$ref": "#/$defs/node" }
+        },
+        "edges": { "type": "array", "items": { "$ref": "#/$defs/edge" } }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "action"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "input": { "$ref": "#/$defs/bindings" },
+        "input_schema": { "$ref": "#/$defs/schema" },
+        "output": { "$ref": "#/$defs/schema" },
+        "artifacts": { "type": "array", "items": { "$ref": "#/$defs/export" } },
+        "action": { "$ref": "#/$defs/action" },
+        "timeout_ms": { "$ref": "#/$defs/positive" },
+        "retry": { "$ref": "#/$defs/retry" },
+        "required": { "type": "boolean", "default": true },
+        "on_failure": { "enum": ["stop_branch", "fail_fast", "continue"], "default": "stop_branch" },
+        "join": { "$ref": "#/$defs/join" }
+      },
+      "if": { "properties": { "action": { "type": "object", "properties": { "type": { "const": "agent" } } } } },
+      "then": { "required": ["output"] }
+    },
+    "action": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "timeout_ms": { "$ref": "#/$defs/positive" } },
+      "unevaluatedProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "type": { "const": "agent" },
+            "prompt": { "$ref": "#/$defs/text" },
+            "prompt_file": { "$ref": "#/$defs/text" },
+            "reasoning_effort": { "$ref": "#/$defs/text" },
+            "session": {
+              "type": "object", "additionalProperties": false,
+              "required": ["name"],
+              "properties": {
+                "name": { "$ref": "#/$defs/id" },
+                "scope": { "const": "graph" }
+              }
+            }
+          },
+          "oneOf": [{ "required": ["prompt"] }, { "required": ["prompt_file"] }]
+        },
+        {
+          "properties": {
+            "type": { "const": "graph" },
+            "inline": { "$ref": "#/$defs/graph" },
+            "shared": { "$ref": "#/$defs/shared" },
+            "workspace": { "enum": ["inherit", "isolated"], "default": "inherit" }
+          },
+          "oneOf": [{ "required": ["inline"] }, { "required": ["shared"] }]
+        },
+        {
+          "required": ["command"],
+          "properties": {
+            "type": { "const": "command" },
+            "command": { "$ref": "#/$defs/text" },
+            "args": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        {
+          "required": ["method", "url"],
+          "properties": {
+            "type": { "const": "http" },
+            "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"] },
+            "url": { "type": "string", "pattern": "^https?://[^/\\s?#]+\\S*$" }
+          }
+        },
+        {
+          "required": ["prompt"],
+          "properties": {
+            "type": { "const": "human" },
+            "prompt": { "$ref": "#/$defs/text" },
+            "input": {
+              "description": "Omit for approval. Otherwise require non-blank text counted in Unicode code points.",
+              "type": "object", "additionalProperties": false,
+              "required": ["type", "max_length"],
+              "properties": {
+                "type": { "const": "text" },
+                "max_length": { "type": "integer", "minimum": 1, "maximum": 1024 }
+              }
+            },
+            "wait_timeout_ms": { "$ref": "#/$defs/positive" }
+          }
+        }
+      ]
+    },
+    "shared": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "version"],
+      "properties": {
+        "path": { "type": "string", "pattern": "^(\\./)?([A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.(yaml|yml|json)$" },
+        "version": { "type": "string", "pattern": "^(latest|v[1-9][0-9]*)$" }
+      }
+    },
+    "join": {
+      "type": "object", "additionalProperties": false,
+      "required": ["fork"],
+      "properties": {
+        "fork": { "$ref": "#/$defs/id" },
+        "type": { "enum": ["all", "any", "each"], "default": "all" },
+        "remaining": { "enum": ["continue", "cancel"], "default": "continue" }
+      },
+      "if": { "required": ["remaining"] },
+      "then": { "required": ["type"], "properties": { "type": { "const": "any" } } }
+    },
+    "retry": {
+      "type": "object", "additionalProperties": false,
+      "required": ["max_attempts"],
+      "properties": {
+        "max_attempts": { "$ref": "#/$defs/positive" },
+        "interval_ms": { "type": "integer", "minimum": 0, "default": 0 },
+        "multiplier": { "type": "number", "minimum": 1, "default": 1 },
+        "errors": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "default": ["timeout", "transient", "rate_limit"],
+          "items": { "enum": ["timeout", "transient", "rate_limit", "validation", "permission", "execution", "wait_timeout", "unknown"] }
+        }
+      }
+    },
+    "edge": {
+      "type": "object", "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "$ref": "#/$defs/id" },
+        "to": { "$ref": "#/$defs/id" },
+        "trigger": { "enum": ["success", "failure", "always"] },
+        "condition": { "$ref": "#/$defs/condition" },
+        "recovery": { "type": "boolean", "default": false }
+      }
+    },
+    "condition": {
+      "type": "object", "additionalProperties": false,
+      "required": ["ref", "op", "value"],
+      "properties": {
+        "ref": { "$ref": "#/$defs/ref" },
+        "op": { "enum": ["eq", "ne"] },
+        "value": { "type": ["string", "number", "boolean", "null"] }
+      }
+    },
+    "bindings": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/$defs/ref" },
+          { "$ref": "#/$defs/artifact" },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["literal"], "properties": { "literal": true }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["secret"], "properties": { "secret": { "$ref": "#/$defs/id" } }
+          }
+        ]
+      }
+    },
+    "ref": {
+      "type": "string",
+      "pattern": "^\\$\\{(input|nodes\\.[A-Za-z_][A-Za-z0-9_-]*(\\[(latest|all|[1-9][0-9]*)\\])?\\.(output|artifacts\\.[A-Za-z_][A-Za-z0-9_-]*))(\\.[A-Za-z_][A-Za-z0-9_-]*)*\\}$"
+    },
+    "artifact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["artifact_id"], "properties": { "artifact_id": { "$ref": "#/$defs/text" } }
+    },
+    "export": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/id" },
+        "path": { "$ref": "#/$defs/text" },
+        "from": { "type": "string", "pattern": "^\\$\\{output(\\.[A-Za-z_][A-Za-z0-9_-]*)+\\}$" }
+      },
+      "oneOf": [{ "required": ["path"] }, { "required": ["from"] }]
+    }
+  }
+}

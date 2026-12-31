@@ -1,0 +1,74 @@
+name: review
+max_parallel: 2
+timeout_ms: 120000
+include_human_wait: false
+root:
+  input:
+    type: object
+    required: [topic]
+    properties:
+      topic: {type: string}
+  output: {type: object}
+  publish:
+    report: ${nodes.write.artifacts.report}
+  start: write
+  timeout_ms: 110000
+  max_node_runs: 20
+  nodes:
+    - id: write
+      input:
+        topic: ${input.topic}
+        source: {artifact_id: doc-1}
+      action:
+        type: agent
+        prompt: Write report.md
+        timeout_ms: 10000
+      output: {type: object}
+      artifacts:
+        - {name: report, path: report.md}
+      timeout_ms: 40000
+      retry:
+        max_attempts: 3
+        interval_ms: 500
+        multiplier: 2
+        errors: [timeout, transient, rate_limit]
+    - id: check
+      action: {type: command, command: wc, args: [-l, report.md]}
+    - id: notify
+      input:
+        token: {secret: REVIEW_TOKEN}
+      action: {type: http, method: POST, url: https://example.org/review}
+    - id: approve
+      join: {fork: write, type: all}
+      action: {type: human, prompt: "Approve?", wait_timeout_ms: 600000}
+      on_failure: continue
+    - id: archive
+      action:
+        type: graph
+        shared: {path: graphs/archive/graph.yaml, version: v1}
+    - id: audit
+      action:
+        type: graph
+        shared: {path: graphs/audit.json, version: latest}
+    - id: cleanup
+      action:
+        type: graph
+        inline:
+          input: {}
+          output: {}
+          publish: {}
+          start: finish
+          nodes:
+            - id: finish
+              action: {type: command, command: echo}
+  edges:
+    - {from: write, to: check}
+    - {from: write, to: notify}
+    - {from: check, to: approve}
+    - {from: notify, to: approve}
+    - from: approve
+      to: archive
+      trigger: success
+      condition: {ref: '${nodes.approve.output.approved}', op: eq, value: true}
+    - {from: approve, to: audit, trigger: failure}
+    - {from: approve, to: cleanup, trigger: always}

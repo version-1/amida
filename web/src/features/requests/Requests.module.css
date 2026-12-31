@@ -1,0 +1,61 @@
+.requests,
+.dialog header,
+.dialog fieldset,
+.dialog form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dialog {
+  width: min(560px, 94vw);
+  max-height: 85dvh;
+  padding: 22px;
+  color: var(--text);
+  background: var(--surface);
+  border: var(--line);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.dialog::backdrop {
+  background: rgb(15 23 42 / 45%);
+}
+.dialog header {
+  justify-content: space-between;
+}
+.dialog small {
+  display: block;
+  margin-top: 6px;
+}
+.dialog pre {
+  white-space: pre-wrap;
+  max-height: 160px;
+  overflow: auto;
+  padding: 12px;
+  background: var(--sidebar);
+  border-left: 3px solid var(--accent);
+}
+.dialog fieldset {
+  border: 0;
+  padding: 0;
+  margin: 12px 0;
+  min-width: 0;
+}
+.dialog textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  resize: vertical;
+  font: inherit;
+}
+.dialog textarea,
+.dialog select {
+  padding: 7px;
+  background: var(--surface);
+  color: inherit;
+  border: var(--line);
+}
+.dialog button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
