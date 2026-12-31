@@ -41,7 +41,7 @@ func run() error {
 			if err != nil {
 				return err
 			}
-			defer registry.Close()
+			defer func() { _ = registry.Close() }()
 			return daemon.Run(cmd.Context(), port, assets, cmd.OutOrStdout())
 		},
 	}

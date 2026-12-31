@@ -78,7 +78,7 @@ func (s *Store) Register(ctx context.Context, projectID uuid.UUID, path string) 
 	if err != nil {
 		return Instance{}, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	q := db.New(tx)
 	if err := q.EnsureProject(ctx, projectID.String()); err != nil {
 		return Instance{}, err

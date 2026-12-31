@@ -56,9 +56,11 @@ func TestChild(t *testing.T) {
 		if json.NewDecoder(os.Stdin).Decode(&input) != nil {
 			os.Exit(3)
 		}
-		json.NewEncoder(os.Stdout).Encode([]any{input, os.Args[4:]})
+		if err := json.NewEncoder(os.Stdout).Encode([]any{input, os.Args[4:]}); err != nil {
+			os.Exit(4)
+		}
 	case "exit":
-		io.Copy(os.Stderr, os.Stdin)
+		_, _ = io.Copy(os.Stderr, os.Stdin)
 		os.Exit(7)
 	case "wait":
 		time.Sleep(10 * time.Second)
@@ -168,7 +170,7 @@ func TestHTTP(t *testing.T) {
 		t.Run(fmt.Sprint(tc.status), func(t *testing.T) {
 			a := endpoint(t, func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(tc.status)
-				io.WriteString(w, tc.body)
+				_, _ = io.WriteString(w, tc.body)
 			})
 			check(t, Executor{}.Run(t.Context(), a), tc.failure, tc.output)
 		})
@@ -184,7 +186,7 @@ func TestTransportFailure(t *testing.T) {
 
 func TestExactJSONNumber(t *testing.T) {
 	const id = "9007199254740993"
-	a := endpoint(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, id) })
+	a := endpoint(t, func(w http.ResponseWriter, r *http.Request) { _, _ = fmt.Fprintln(w, id) })
 	a.OutputSchema = schema(t, map[string]any{"const": json.Number(id)})
 	check(t, Executor{}.Run(t.Context(), a), "", json.Number(id))
 }
@@ -242,11 +244,11 @@ func TestSecretsAndValidation(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/echo":
-			fmt.Fprint(w, `[{"key":"prefix private\u002dvalue"}]`)
+			_, _ = fmt.Fprint(w, `[{"key":"prefix private\u002dvalue"}]`)
 		case "/key":
-			fmt.Fprint(w, `{"private-value":true}`)
+			_, _ = fmt.Fprint(w, `{"private-value":true}`)
 		default:
-			fmt.Fprint(w, `{"ok":true}`)
+			_, _ = fmt.Fprint(w, `{"ok":true}`)
 		}
 	})
 	a.Input = workflow.Bindings{"token": map[string]any{"secret": "TOKEN"}}
@@ -295,7 +297,7 @@ func TestNoRedirect(t *testing.T) {
 		if strings.HasSuffix(r.URL.Path, "other") {
 			t.Error("followed redirect")
 		}
-		http.Redirect(w, r, "/other", 307)
+		http.Redirect(w, r, "/other", http.StatusTemporaryRedirect)
 	})
 	check(t, Executor{}.Run(t.Context(), a), Execution, nil)
 }
