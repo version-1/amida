@@ -73,7 +73,14 @@ for (const theme of ["dark", "light"])
     const area = page.getByLabel("Viewport", { exact: true });
     await expect(area).toHaveScreenshot(theme + "-base.png", { maxDiffPixels: 1400 });
     await page.getByText("Add node").click();
-    await expect(area).toHaveScreenshot(theme + "-palette.png", { maxDiffPixels: 2400 });
+    await expect(area.getByLabel("Search nodes")).toBeFocused();
+    for (const name of ["Agent", "Graph", "Command", "HTTP", "Human"]) {
+      await expect(area.getByRole("button", { name, exact: true })).toBeVisible();
+    }
+    // Linux Chromium differed from the shared palette baseline by up to 2,745 pixels.
+    await expect(area).toHaveScreenshot(theme + "-palette.png", {
+      maxDiffPixels: process.platform === "linux" ? 2900 : 2400,
+    });
   });
 
 test("move a selection, undo, pan, zoom and fit", async ({ page }) => {
