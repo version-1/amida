@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
@@ -127,6 +128,14 @@ type FileEntry struct {
 
 // FileEntryKind defines model for FileEntry.Kind.
 type FileEntryKind string
+
+// HumanRequest defines model for HumanRequest.
+type HumanRequest struct {
+	Deadline  *time.Time         `json:"deadline,omitempty"`
+	NodeId    string             `json:"nodeId"`
+	Prompt    string             `json:"prompt"`
+	RequestId openapi_types.UUID `json:"requestId"`
+}
 
 // NavigationTarget defines model for NavigationTarget.
 type NavigationTarget struct {
@@ -268,6 +277,11 @@ type UpdateProjectFileParams struct {
 	Path string `form:"path" json:"path"`
 }
 
+// RespondHumanJSONBody defines parameters for RespondHuman.
+type RespondHumanJSONBody struct {
+	Approved bool `json:"approved"`
+}
+
 // StreamRunEventsParams defines parameters for StreamRunEvents.
 type StreamRunEventsParams struct {
 	// LastEventID Resume strictly after the snapshot position or last applied event ID. Defaults to zero.
@@ -303,6 +317,9 @@ type UpdateSettingsJSONRequestBody = Settings
 
 // UpdateTrustJSONRequestBody defines body for UpdateTrust for application/json ContentType.
 type UpdateTrustJSONRequestBody = Trust
+
+// RespondHumanJSONRequestBody defines body for RespondHuman for application/json ContentType.
+type RespondHumanJSONRequestBody RespondHumanJSONBody
 
 // PutSecretJSONRequestBody defines body for PutSecret for application/json ContentType.
 type PutSecretJSONRequestBody PutSecretJSONBody
@@ -372,6 +389,12 @@ type ServerInterface interface {
 
 	// (GET /api/v1/runs/{id})
 	GetRun(w http.ResponseWriter, r *http.Request, id RunId)
+
+	// (GET /api/v1/runs/{id}/approvals)
+	ListHumanRequests(w http.ResponseWriter, r *http.Request, id RunId)
+
+	// (POST /api/v1/runs/{id}/approvals/{requestId})
+	RespondHuman(w http.ResponseWriter, r *http.Request, id RunId, requestId openapi_types.UUID)
 
 	// (POST /api/v1/runs/{id}/cancel)
 	CancelRun(w http.ResponseWriter, r *http.Request, id RunId)
@@ -502,6 +525,16 @@ func (_ Unimplemented) ListRuns(w http.ResponseWriter, r *http.Request) {
 
 // (GET /api/v1/runs/{id})
 func (_ Unimplemented) GetRun(w http.ResponseWriter, r *http.Request, id RunId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/runs/{id}/approvals)
+func (_ Unimplemented) ListHumanRequests(w http.ResponseWriter, r *http.Request, id RunId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/runs/{id}/approvals/{requestId})
+func (_ Unimplemented) RespondHuman(w http.ResponseWriter, r *http.Request, id RunId, requestId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1211,6 +1244,81 @@ func (siw *ServerInterfaceWrapper) GetRun(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// ListHumanRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListHumanRequests(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListHumanRequests(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RespondHuman operation middleware
+func (siw *ServerInterfaceWrapper) RespondHuman(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "requestId" -------------
+	var requestId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "requestId", chi.URLParam(r, "requestId"), &requestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "requestId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RespondHuman(w, r, id, requestId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CancelRun operation middleware
 func (siw *ServerInterfaceWrapper) CancelRun(w http.ResponseWriter, r *http.Request) {
 
@@ -1677,6 +1785,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/runs/{id}", wrapper.GetRun)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/runs/{id}/approvals", wrapper.ListHumanRequests)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/runs/{id}/approvals/{requestId}", wrapper.RespondHuman)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/runs/{id}/cancel", wrapper.CancelRun)

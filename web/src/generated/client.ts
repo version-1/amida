@@ -118,6 +118,14 @@ export interface Artifact {
   inputIds: string[];
 }
 
+export interface HumanRequest {
+  requestId: string;
+  nodeId: string;
+  /** @minLength 1 */
+  prompt: string;
+  deadline?: string;
+}
+
 /**
  * @pattern ^[A-Za-z0-9_-]+$
  */
@@ -279,6 +287,10 @@ export const GetHealth200Status = {
 
 export type GetHealth200 = {
   status: GetHealth200Status;
+};
+
+export type RespondHumanBody = {
+  approved: boolean;
 };
 
 export type StartRunBodyInput = { [key: string]: unknown };
@@ -1008,6 +1020,113 @@ export const listWorkflows = async (
     status: res.status,
     headers: res.headers,
   } as listWorkflowsResponse;
+};
+
+export type listHumanRequestsResponse200 = {
+  data: HumanRequest[];
+  status: 200;
+};
+
+export type listHumanRequestsResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type listHumanRequestsResponseSuccess = listHumanRequestsResponse200 & {
+  headers: Headers;
+};
+export type listHumanRequestsResponseError =
+  listHumanRequestsResponseDefault & {
+    headers: Headers;
+  };
+
+export type listHumanRequestsResponse =
+  | listHumanRequestsResponseSuccess
+  | listHumanRequestsResponseError;
+
+export const getListHumanRequestsUrl = (id: string) => {
+  return `/api/v1/runs/${id}/approvals`;
+};
+
+export const listHumanRequests = async (
+  id: string,
+  options?: RequestInit,
+): Promise<listHumanRequestsResponse> => {
+  const res = await fetch(getListHumanRequestsUrl(id), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listHumanRequestsResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listHumanRequestsResponse;
+};
+
+export type respondHumanResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type respondHumanResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type respondHumanResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type respondHumanResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 204 | 400 | 409>;
+};
+
+export type respondHumanResponseSuccess = respondHumanResponse204 & {
+  headers: Headers;
+};
+export type respondHumanResponseError = (
+  | respondHumanResponse400
+  | respondHumanResponse409
+  | respondHumanResponseDefault
+) & {
+  headers: Headers;
+};
+
+export type respondHumanResponse =
+  | respondHumanResponseSuccess
+  | respondHumanResponseError;
+
+export const getRespondHumanUrl = (id: string, requestId: string) => {
+  return `/api/v1/runs/${id}/approvals/${requestId}`;
+};
+
+export const respondHuman = async (
+  id: string,
+  requestId: string,
+  respondHumanBody: RespondHumanBody,
+  options?: RequestInit,
+): Promise<respondHumanResponse> => {
+  const res = await fetch(getRespondHumanUrl(id, requestId), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(respondHumanBody),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: respondHumanResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as respondHumanResponse;
 };
 
 export type startRunResponse201 = {

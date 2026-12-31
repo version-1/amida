@@ -98,7 +98,8 @@ func TestBinaryCLI(t *testing.T) {
 		}
 		call("", nil, "project", "list")
 	}()
-	defer serve("--instance", profile.Path)()
+	stop := serve("--instance", profile.Path)
+	defer func() { stop() }()
 	scope = []string{"--instance", uuid.NewString()}
 	call("403", nil, "workflow", "list")
 	scope[1] = profile.InstanceId.String()
@@ -107,6 +108,44 @@ func TestBinaryCLI(t *testing.T) {
 	if !profile.Trusted {
 		t.Fatal(profile)
 	}
+	write("workflows/example/run.yaml", `name: approval
+root:
+  input: {type: object}
+  output: {type: object}
+  publish:
+    approved: ${nodes.ask.output.approved}
+  start: ask
+  nodes:
+    - id: ask
+      action: {type: human, prompt: "Approve?", wait_timeout_ms: 60000}
+`)
+	var list []api.Workflow
+	call("", &list, "workflow", "list")
+	var run api.Run
+	call("", &run, "run", "start", list[0].WorkflowId, strconv.Itoa(list[0].Version))
+	var items []api.HumanRequest
+	for until := time.Now().Add(3 * time.Second); len(items) == 0 && time.Now().Before(until); {
+		call("", &items, "human", "list", run.RunId)
+	}
+	if len(items) != 1 {
+		t.Fatal(items)
+	}
+	req := items[0]
+	stop()
+	stop = serve("--instance", profile.Path)
+	call("", &items, "human", "list", run.RunId)
+	if len(items) != 1 || items[0].RequestId != req.RequestId || !items[0].Deadline.Equal(*req.Deadline) {
+		t.Fatal(items)
+	}
+	scope[1] = uuid.NewString()
+	call("403", nil, "human", "approve", run.RunId, req.RequestId.String())
+	scope[1] = profile.InstanceId.String()
+	call("", nil, "human", "reject", run.RunId, req.RequestId.String())
+	call("", &run, "run", "status", run.RunId)
+	if run.Status != "succeeded" || run.Output == nil || (*run.Output)["approved"] != false {
+		t.Fatal(run)
+	}
+	call("409", nil, "human", "approve", run.RunId, req.RequestId.String())
 	launch := func(script string) string {
 		write("workflows/example/run.yaml", `name: report
 root:

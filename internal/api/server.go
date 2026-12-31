@@ -28,6 +28,9 @@ func Register(router chi.Router, access *Access, run OwnsResource, service proje
 
 func RegisterWithCodex(router chi.Router, access *Access, run OwnsResource, service project.Service, ctx context.Context, app *codex.Supervisor) func() {
 	jobs := newRuns()
+	if service.Store != nil && access.instance != uuid.Nil {
+		jobs.restoreHuman(service, access.instance)
+	}
 	allowed := func(r *http.Request, id uuid.UUID) bool {
 		if id == uuid.Nil {
 			return access.instance == uuid.Nil && chi.URLParam(r, "instanceId") == ""

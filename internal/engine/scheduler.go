@@ -41,6 +41,7 @@ type Notification struct {
 // Scheduler has one owner per persisted Graph Run. Fork returns all copies
 // in branch index order. Execute runs outside the checkpoint transaction.
 type Scheduler struct {
+	Inbox   *HumanInbox
 	Store   RunStore
 	Key     store.RunKey
 	Graph   Graph
@@ -80,6 +81,20 @@ func (s Scheduler) Run(ctx context.Context, changes <-chan Notification) error {
 	if s.Slots < 1 || s.Store == nil || s.Execute == nil {
 		return errors.New("invalid scheduler configuration")
 	}
+	var replies <-chan answer
+	var reply answer
+	if s.Inbox != nil {
+		if !s.Inbox.started.CompareAndSwap(false, true) {
+			return errors.New("human inbox already used")
+		}
+		replies = s.Inbox.answers
+		defer func() {
+			if reply.result != nil {
+				reply.result <- ErrNotPending
+			}
+			close(s.Inbox.done)
+		}()
+	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	workers := map[string]context.CancelFunc{}
@@ -115,6 +130,31 @@ loop:
 					return err
 				}
 				continue loop
+			}
+		}
+		if reply.result != nil {
+			for _, f := range frames {
+				c.active = f
+				err = f.respond(ctx, &c, reply, &copies)
+				if !errors.Is(err, ErrNotPending) {
+					break
+				}
+			}
+			if errors.Is(err, store.ErrRunConflict) {
+				continue
+			}
+			reply.result <- err
+			reply = answer{}
+			copies = nil
+			continue
+		}
+		if note.AttemptID == "" {
+			for _, f := range frames {
+				c.active = f
+				note = f.humanWait(&c)
+				if note.AttemptID != "" {
+					break
+				}
 			}
 		}
 		if note.AttemptID == "" && s.Reconcile != nil {
@@ -157,7 +197,7 @@ loop:
 					if err != nil {
 						return err
 					}
-					if job.Node.Child != nil {
+					if job.Node.Child != nil || job.Node.Human != nil {
 						continue loop
 					}
 					child, cancel := c.workerContext(ctx, w.Run.ID)
@@ -183,6 +223,7 @@ loop:
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case reply = <-replies:
 		case <-wake:
 		case note = <-done:
 		case n, ok := <-changes:
@@ -256,6 +297,9 @@ func (s Scheduler) accept(ctx context.Context, c *checkpoint, n *Notification, c
 			continue
 		}
 		if n.Resume {
+			if c.State.Waits[n.RunID].Kind == store.HumanApproval {
+				return nil
+			}
 			if w.Phase != Waiting || a.Status != string(Waiting) {
 				return nil
 			}

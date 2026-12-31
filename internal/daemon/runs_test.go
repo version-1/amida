@@ -235,3 +235,108 @@ root:
 	}
 	request(h, "POST", "runs/"+key.RunID.String()+"/cancel", "", 409, nil)
 }
+
+func TestHumanDaemonRestart(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	service := project.Service{Store: db}
+	create := func() routes {
+		p, err := service.Create(ctx, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return handler(ctx, nil, fstest.MapFS{}, api.NewAccess("example.com", "token", p.ID), Config{Projects: service})
+	}
+	foreign := create()
+	defer foreign.stop()
+	p, err := service.Create(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := handler(ctx, nil, fstest.MapFS{}, api.NewAccess("example.com", "token", p.ID), Config{Projects: service})
+	defer func() { h.stop() }()
+	const path = "workflows/example/run.yaml"
+	definition := `name: review
+root:
+  input: {type: object}
+  output: {type: object}
+  publish:
+    approved: ${nodes.ask.output.approved}
+  start: ask
+  nodes:
+    - id: ask
+      action: {type: human, prompt: "Approve?", wait_timeout_ms: 60000}
+`
+	if _, err = service.SaveFile(ctx, p.ID, path, definition, ""); err != nil {
+		t.Fatal(err)
+	}
+	request := func(router routes, method, url, body string, status int, dst any) string {
+		t.Helper()
+		client, disconnect := context.WithCancel(ctx)
+		req := httptest.NewRequestWithContext(client, method, "/api/v1/"+url, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer token")
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		disconnect()
+		if rec.Code != status {
+			t.Fatalf("%s %s: %d %s", method, url, rec.Code, rec.Body.String())
+		}
+		if dst != nil {
+			if err := json.Unmarshal(rec.Body.Bytes(), dst); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return rec.Body.String()
+	}
+	var list []api.Workflow
+	request(h, "GET", "workflows", "", 200, &list)
+	if len(list) != 1 || list[0].ProjectId != p.ProjectID.String() {
+		t.Fatal(list)
+	}
+	wf := list[0]
+	start := "workflows/" + wf.WorkflowId + "/runs"
+	body := fmt.Sprintf(`{"version":%d,"input":{"topic":"hello"}}`, wf.Version)
+	request(h, "POST", start, body, 403, nil)
+	if _, err = service.Trust(ctx, p.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	var run api.Run
+	request(h, "POST", start, body, 201, &run)
+	url := "runs/" + run.RunId
+	var items []api.HumanRequest
+	for until := time.Now().Add(3 * time.Second); time.Now().Before(until) && len(items) == 0; {
+		request(h, "GET", url+"/approvals", "", 200, &items)
+		time.Sleep(time.Millisecond)
+	}
+	if len(items) != 1 {
+		t.Fatal(items)
+	}
+	first := items[0]
+	request(h, "POST", url+"/approvals/"+first.RequestId.String(), `{"approved":null}`, 400, nil)
+	request(foreign, "POST", url+"/approvals/"+first.RequestId.String(), `{"approved":true}`, 404, nil)
+	h.stop()
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.Store = db
+	h = handler(ctx, nil, fstest.MapFS{}, api.NewAccess("example.com", "token", p.ID), Config{Projects: service})
+	request(h, "GET", url+"/approvals", "", 200, &items)
+	if len(items) != 1 || first.RequestId != items[0].RequestId || !first.Deadline.Equal(*items[0].Deadline) {
+		t.Fatal(items)
+	}
+	request(h, "POST", url+"/approvals/"+first.RequestId.String(), `{"approved":false}`, 204, nil)
+	request(h, "GET", url, "", 200, &run)
+	if run.Status != "succeeded" || run.Output == nil || (*run.Output)["approved"] != false {
+		t.Fatal(run)
+	}
+}

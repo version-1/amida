@@ -283,6 +283,53 @@ export const listWorkflowsDefaultResponse = zod.object({
   message: zod.string().min(1),
 });
 
+export const listHumanRequestsPathIdRegExp = new RegExp("^[A-Za-z0-9_-]+$");
+
+export const listHumanRequestsParams = zod.object({
+  id: zod.string().regex(listHumanRequestsPathIdRegExp),
+});
+
+export const listHumanRequests200ResponseItem = zod.object({
+  requestId: zod.string().uuid(),
+  nodeId: zod.string(),
+  prompt: zod.string().min(1),
+  deadline: zod.string().datetime({}).optional(),
+});
+export const listHumanRequests200Response = zod.array(
+  listHumanRequests200ResponseItem,
+);
+
+export const listHumanRequestsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const respondHumanPathIdRegExp = new RegExp("^[A-Za-z0-9_-]+$");
+
+export const respondHumanParams = zod.object({
+  id: zod.string().regex(respondHumanPathIdRegExp),
+  requestId: zod.string().uuid(),
+});
+
+export const respondHumanBody = zod.object({
+  approved: zod.boolean(),
+});
+
+export const respondHuman400Response = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const respondHuman409Response = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const respondHumanDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
 export const startRunPathIdRegExp = new RegExp("^[A-Za-z0-9_-]+$");
 
 export const startRunParams = zod.object({

@@ -98,6 +98,12 @@ func (c *compiler) graph(data json.RawMessage, depth int) (Graph, error) {
 				return Graph{}, err
 			}
 		}
+		if a.Type == "human" {
+			n.Human = new(action.Human)
+			if json.Unmarshal(def.Action, n.Human) != nil || n.Human.Validate() != nil {
+				return Graph{}, workflow.ErrInvalid
+			}
+		}
 		if a.Type == "graph" {
 			n.Child, err = c.child(a.GraphCall, depth)
 			if err != nil {
