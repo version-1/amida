@@ -96,7 +96,7 @@ func Open(ctx context.Context, stream io.ReadWriteCloser, generation uint64, inf
 func (t *Transport) Close()                { t.stop(io.ErrClosedPipe) }
 func (t *Transport) Done() <-chan struct{} { return t.ctx.Done() }
 func (t *Transport) stop(err error) {
-	t.closeOnce.Do(func() { t.cancel(err); t.stream.Close() })
+	t.closeOnce.Do(func() { t.cancel(err); _ = t.stream.Close() })
 }
 
 func (t *Transport) Call(ctx context.Context, method string, params, result any) error {
