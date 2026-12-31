@@ -11,9 +11,10 @@ import (
 )
 
 type execution struct {
-	cancel context.CancelFunc
-	done   chan struct{}
-	err    error
+	scheduler *engine.Scheduler
+	cancel    context.CancelFunc
+	done      chan struct{}
+	err       error
 }
 
 type runs struct {
@@ -73,8 +74,14 @@ func (r *runs) launch(ctx context.Context, db runStore, s engine.Scheduler, def 
 	if err := db.CreateRun(ctx, s.Key, def, initial, store.Event{Kind: "started"}); err != nil {
 		return err
 	}
+	r.start(db, s)
+	return nil
+}
+
+func (r *runs) start(db runStore, s engine.Scheduler) {
+	s.Inbox = engine.NewHumanInbox()
 	background, cancel := context.WithCancel(context.Background())
-	job := &execution{cancel: cancel, done: make(chan struct{})}
+	job := &execution{scheduler: &s, cancel: cancel, done: make(chan struct{})}
 	r.active[s.Key] = job
 	s.Store = db
 	go func() {
@@ -84,14 +91,23 @@ func (r *runs) launch(ctx context.Context, db runStore, s engine.Scheduler, def 
 			if errors.Is(err, context.Canceled) {
 				status = "cancelled"
 			}
-			job.err = terminate(db.Store, s.Key, status)
+			r.mu.Lock()
+			shutdown := r.active == nil
+			r.mu.Unlock()
+			preserve := false
+			if shutdown && errors.Is(err, context.Canceled) {
+				snap, readErr := db.ReadRun(context.Background(), s.Key)
+				preserve = readErr != nil || pendingHuman(snap)
+			}
+			if !preserve {
+				job.err = terminate(db.Store, s.Key, status)
+			}
 		}
 		r.mu.Lock()
 		delete(r.active, s.Key)
 		close(job.done)
 		r.mu.Unlock()
 	}()
-	return nil
 }
 
 // Only the scheduler owner finalizes outstanding attempts, after dispatch stops.

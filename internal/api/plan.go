@@ -31,6 +31,8 @@ type node struct {
 	Timeout milliseconds `json:"timeout_ms"`
 	Action  struct {
 		action.Definition
+		Prompt  string
+		Wait    milliseconds `json:"wait_timeout_ms"`
 		Timeout milliseconds `json:"timeout_ms"`
 	}
 	Input       workflow.Bindings
@@ -64,6 +66,7 @@ func compile(doc any) (*workflow.Schema, error) {
 func prepareRun(fixed *workflow.Snapshot, input any) (*runPlan, error) {
 	var def struct {
 		Timeout milliseconds `json:"timeout_ms"`
+		Include bool         `json:"include_human_wait"`
 		Slots   int          `json:"max_parallel"`
 		Root    struct {
 			Start         string
@@ -91,10 +94,16 @@ func prepareRun(fixed *workflow.Snapshot, input any) (*runPlan, error) {
 		return nil, err
 	}
 	p := &runPlan{Slots: max(1, def.Slots), Start: root.Start, output: out, publish: root.Publish,
-		Graph:    engine.Graph{Nodes: map[string]engine.Node{}, Joins: map[string]engine.Join{}, MaxNodeRuns: root.Limit, WorkflowTimeout: time.Duration(def.Timeout), Timeout: time.Duration(root.Timeout)},
+		Graph:    engine.Graph{IncludeHumanWait: def.Include, Nodes: map[string]engine.Node{}, Joins: map[string]engine.Join{}, MaxNodeRuns: root.Limit, WorkflowTimeout: time.Duration(def.Timeout), Timeout: time.Duration(root.Timeout)},
 		attempts: map[string]action.Attempt{}, exports: map[string][]action.Export{}}
 	for _, n := range root.Nodes {
-		if err := n.Action.Validate(); err != nil {
+		var human *action.Human
+		if n.Action.Type == "human" {
+			human = &action.Human{Prompt: n.Action.Prompt}
+			if human.Validate() != nil {
+				return nil, workflow.ErrInvalid
+			}
+		} else if err := n.Action.Validate(); err != nil {
 			return nil, err
 		}
 		inputSchema, err := compile(n.InputSchema)
@@ -107,7 +116,7 @@ func prepareRun(fixed *workflow.Snapshot, input any) (*runPlan, error) {
 		}
 		p.attempts[n.ID] = action.Attempt{Action: n.Action.Definition, Input: n.Input, InputSchema: inputSchema, OutputSchema: outputSchema}
 		p.exports[n.ID] = n.Artifacts
-		p.Graph.Nodes[n.ID] = engine.Node{Timeout: time.Duration(n.Timeout), ActionTimeout: time.Duration(n.Action.Timeout), Output: outputSchema, Retry: n.Retry, Required: n.Required, OnFailure: n.OnFailure}
+		p.Graph.Nodes[n.ID] = engine.Node{Human: human, WaitTimeout: time.Duration(n.Action.Wait), Timeout: time.Duration(n.Timeout), ActionTimeout: time.Duration(n.Action.Timeout), Output: outputSchema, Retry: n.Retry, Required: n.Required, OnFailure: n.OnFailure}
 		if n.Join != nil {
 			p.Graph.Joins[n.ID] = *n.Join
 		}
@@ -129,9 +138,12 @@ func (p *runPlan) Publish(s engine.State) (map[string]any, error) {
 	return values(s).Publish(p.publish, p.output)
 }
 
-func (p *runPlan) Scheduler(service project.Service, key store.RunKey, root workspace.Workspace) engine.Scheduler {
+func (p *runPlan) Scheduler(service project.Service, key store.RunKey, root workspace.Workspace, restored ...workspace.Workspace) engine.Scheduler {
 	var mu sync.RWMutex
 	spaces := map[string]workspace.Workspace{root.Path(): root}
+	for _, w := range restored {
+		spaces[w.Path()] = w
+	}
 	fork := func(_ context.Context, parent, id string, count int) ([]string, error) {
 		mu.Lock()
 		defer mu.Unlock()

@@ -11,22 +11,23 @@ import (
 	"github.com/version-1/amida/internal/workflow"
 )
 
-// HumanAccess resolves a scheduler within the authenticated Instance.
-type HumanAccess func(instanceID, runID uuid.UUID) *engine.Scheduler
-
 func (s server) humanRun(w http.ResponseWriter, r *http.Request, id RunId) *engine.Scheduler {
-	if s.run != nil && !RequireResource(s.run, id, w, r) {
+	key, ok := s.key(w, r, id)
+	if !ok {
 		return nil
 	}
-	instance := Instance(r)
-	runID, err := uuid.Parse(id)
-	if err == nil && instance != uuid.Nil && s.Human != nil {
-		if run := s.Human(instance, runID); run != nil && run.Key.InstanceID == instance && run.Key.RunID == runID {
-			return run
-		}
+	s.runs.mu.Lock()
+	job := s.active[key]
+	s.runs.mu.Unlock()
+	if job != nil {
+		return job.scheduler
 	}
-	deny(w, http.StatusNotFound)
-	return nil
+	if _, err := s.service.Store.ReadRun(r.Context(), key); err != nil {
+		fileError(w, err)
+		return nil
+	}
+	// Completed runs expose an empty list and reject stale replies.
+	return &engine.Scheduler{Store: s.service.Store, Key: key}
 }
 
 func (s server) ListHumanRequests(w http.ResponseWriter, r *http.Request, id RunId) {
