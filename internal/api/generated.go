@@ -171,10 +171,23 @@ type ProjectId = string
 // Run defines model for Run.
 type Run struct {
 	// EventPosition Zero before the first event.
-	EventPosition EventPosition `json:"eventPosition"`
-	RunId         RunId         `json:"runId"`
-	Status        string        `json:"status"`
-	Workflow      Workflow      `json:"workflow"`
+	EventPosition EventPosition           `json:"eventPosition"`
+	Nodes         *map[string]string      `json:"nodes,omitempty"`
+	Output        *map[string]interface{} `json:"output,omitempty"`
+	RunId         RunId                   `json:"runId"`
+	Status        string                  `json:"status"`
+	Workflow      Workflow                `json:"workflow"`
+}
+
+// RunChange defines model for RunChange.
+type RunChange struct {
+	AttemptId *string `json:"attemptId,omitempty"`
+	Kind      string  `json:"kind"`
+	NodeRunId *string `json:"nodeRunId,omitempty"`
+
+	// Position Zero before the first event.
+	Position EventPosition `json:"position"`
+	Status   *string       `json:"status,omitempty"`
 }
 
 // RunEvent defines model for RunEvent.
@@ -213,6 +226,7 @@ type Version = int
 
 // Workflow defines model for Workflow.
 type Workflow struct {
+	Path       *string    `json:"path,omitempty"`
 	ProjectId  ProjectId  `json:"projectId"`
 	Version    Version    `json:"version"`
 	WorkflowId WorkflowId `json:"workflowId"`
@@ -350,6 +364,9 @@ type ServerInterface interface {
 	// (PUT /api/v1/projects/{instanceId}/trust)
 	UpdateTrust(w http.ResponseWriter, r *http.Request, instanceId openapi_types.UUID)
 
+	// (GET /api/v1/runs)
+	ListRuns(w http.ResponseWriter, r *http.Request)
+
 	// (GET /api/v1/runs/{id})
 	GetRun(w http.ResponseWriter, r *http.Request, id RunId)
 
@@ -358,6 +375,9 @@ type ServerInterface interface {
 
 	// (GET /api/v1/runs/{id}/events)
 	StreamRunEvents(w http.ResponseWriter, r *http.Request, id RunId, params StreamRunEventsParams)
+
+	// (GET /api/v1/runs/{id}/history)
+	GetRunHistory(w http.ResponseWriter, r *http.Request, id RunId)
 
 	// (GET /api/v1/secrets)
 	ListSecrets(w http.ResponseWriter, r *http.Request)
@@ -467,6 +487,11 @@ func (_ Unimplemented) UpdateTrust(w http.ResponseWriter, r *http.Request, insta
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /api/v1/runs)
+func (_ Unimplemented) ListRuns(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /api/v1/runs/{id})
 func (_ Unimplemented) GetRun(w http.ResponseWriter, r *http.Request, id RunId) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -479,6 +504,11 @@ func (_ Unimplemented) CancelRun(w http.ResponseWriter, r *http.Request, id RunI
 
 // (GET /api/v1/runs/{id}/events)
 func (_ Unimplemented) StreamRunEvents(w http.ResponseWriter, r *http.Request, id RunId, params StreamRunEventsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/runs/{id}/history)
+func (_ Unimplemented) GetRunHistory(w http.ResponseWriter, r *http.Request, id RunId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1076,6 +1106,28 @@ func (siw *ServerInterfaceWrapper) UpdateTrust(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListRuns operation middleware
+func (siw *ServerInterfaceWrapper) ListRuns(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRuns(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRun operation middleware
 func (siw *ServerInterfaceWrapper) GetRun(w http.ResponseWriter, r *http.Request) {
 
@@ -1192,6 +1244,39 @@ func (siw *ServerInterfaceWrapper) StreamRunEvents(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StreamRunEvents(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRunHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetRunHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRunHistory(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1535,6 +1620,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/api/v1/projects/{instanceId}/trust", wrapper.UpdateTrust)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/runs/{id}", wrapper.GetRun)
 	})
 	r.Group(func(r chi.Router) {
@@ -1542,6 +1630,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/runs/{id}/events", wrapper.StreamRunEvents)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/runs/{id}/history", wrapper.GetRunHistory)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/secrets", wrapper.ListSecrets)

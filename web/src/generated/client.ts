@@ -155,8 +155,13 @@ export type EventId = number;
 export interface Workflow {
   projectId: ProjectId;
   workflowId: WorkflowId;
+  path?: string;
   version: Version;
 }
+
+export type RunOutput = { [key: string]: unknown };
+
+export type RunNodes = { [key: string]: string };
 
 export interface Run {
   runId: RunId;
@@ -164,6 +169,16 @@ export interface Run {
   /** @minLength 1 */
   status: string;
   eventPosition: EventPosition;
+  output?: RunOutput;
+  nodes?: RunNodes;
+}
+
+export interface RunChange {
+  position: EventPosition;
+  kind: string;
+  nodeRunId?: string;
+  attemptId?: string;
+  status?: string;
 }
 
 export type RunEventPayload = { [key: string]: unknown };
@@ -1030,6 +1045,87 @@ export const startRun = async (
 
   const data: startRunResponse["data"] = body ? JSON.parse(body) : {};
   return { data, status: res.status, headers: res.headers } as startRunResponse;
+};
+
+export type listRunsResponse200 = {
+  data: Run[];
+  status: 200;
+};
+
+export type listRunsResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type listRunsResponseSuccess = listRunsResponse200 & {
+  headers: Headers;
+};
+export type listRunsResponseError = listRunsResponseDefault & {
+  headers: Headers;
+};
+
+export type listRunsResponse = listRunsResponseSuccess | listRunsResponseError;
+
+export const getListRunsUrl = () => {
+  return `/api/v1/runs`;
+};
+
+export const listRuns = async (
+  options?: RequestInit,
+): Promise<listRunsResponse> => {
+  const res = await fetch(getListRunsUrl(), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listRunsResponse["data"] = body ? JSON.parse(body) : {};
+  return { data, status: res.status, headers: res.headers } as listRunsResponse;
+};
+
+export type getRunHistoryResponse200 = {
+  data: RunChange[];
+  status: 200;
+};
+
+export type getRunHistoryResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type getRunHistoryResponseSuccess = getRunHistoryResponse200 & {
+  headers: Headers;
+};
+export type getRunHistoryResponseError = getRunHistoryResponseDefault & {
+  headers: Headers;
+};
+
+export type getRunHistoryResponse =
+  | getRunHistoryResponseSuccess
+  | getRunHistoryResponseError;
+
+export const getGetRunHistoryUrl = (id: string) => {
+  return `/api/v1/runs/${id}/history`;
+};
+
+export const getRunHistory = async (
+  id: string,
+  options?: RequestInit,
+): Promise<getRunHistoryResponse> => {
+  const res = await fetch(getGetRunHistoryUrl(id), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRunHistoryResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getRunHistoryResponse;
 };
 
 export type getRunResponse200 = {

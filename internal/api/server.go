@@ -19,20 +19,22 @@ type server struct {
 	run OwnsResource
 	ctx context.Context
 	app *codex.Supervisor
+	*runs
 }
 
 func Register(router chi.Router, access *Access, run OwnsResource, service project.Service) {
 	RegisterWithCodex(router, access, run, service, nil, nil)
 }
 
-func RegisterWithCodex(router chi.Router, access *Access, run OwnsResource, service project.Service, ctx context.Context, app *codex.Supervisor) {
+func RegisterWithCodex(router chi.Router, access *Access, run OwnsResource, service project.Service, ctx context.Context, app *codex.Supervisor) func() {
+	jobs := newRuns()
 	allowed := func(r *http.Request, id uuid.UUID) bool {
 		if id == uuid.Nil {
 			return access.instance == uuid.Nil && chi.URLParam(r, "instanceId") == ""
 		}
 		return id == Instance(r)
 	}
-	HandlerWithOptions(server{access, projects{service, allowed}, run, ctx, app}, ChiServerOptions{
+	HandlerWithOptions(server{access, projects{service, allowed}, run, ctx, app, jobs}, ChiServerOptions{
 		Middlewares: []MiddlewareFunc{func(next http.Handler) http.Handler {
 			protected := access.Protect(next)
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +53,7 @@ func RegisterWithCodex(router chi.Router, access *Access, run OwnsResource, serv
 			writeJSON(w, http.StatusBadRequest, ApiError{Code: "invalid_parameter", Message: err.Error()})
 		},
 	})
+	return jobs.close
 }
 
 func (s server) GetCodexStatus(w http.ResponseWriter, _ *http.Request) {
@@ -96,18 +99,6 @@ func unavailable(w http.ResponseWriter) {
 	writeJSON(w, http.StatusNotImplemented, ApiError{Code: "not_implemented", Message: "Operation is not implemented"})
 }
 
-func (server) ListWorkflows(w http.ResponseWriter, _ *http.Request)          { unavailable(w) }
-func (server) StartRun(w http.ResponseWriter, _ *http.Request, _ WorkflowId) { unavailable(w) }
-func (s server) GetRun(w http.ResponseWriter, r *http.Request, id RunId) {
-	if RequireResource(s.run, id, w, r) {
-		unavailable(w)
-	}
-}
-func (s server) CancelRun(w http.ResponseWriter, r *http.Request, id RunId) {
-	if RequireResource(s.run, id, w, r) {
-		unavailable(w)
-	}
-}
 func (s server) StreamRunEvents(w http.ResponseWriter, r *http.Request, id RunId, _ StreamRunEventsParams) {
 	if RequireResource(s.run, id, w, r) {
 		unavailable(w)
