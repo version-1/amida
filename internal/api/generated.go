@@ -75,6 +75,13 @@ const (
 	Xhigh   SettingsEffort = "xhigh"
 )
 
+// Defines values for DecideRecoveryJSONBodyDecision.
+const (
+	Cancel DecideRecoveryJSONBodyDecision = "cancel"
+	Fail   DecideRecoveryJSONBodyDecision = "fail"
+	Retry  DecideRecoveryJSONBodyDecision = "retry"
+)
+
 // ApiError defines model for ApiError.
 type ApiError struct {
 	Code    string `json:"code"`
@@ -234,6 +241,19 @@ type ProjectFile struct {
 // ProjectId defines model for ProjectId.
 type ProjectId = string
 
+// Recovery defines model for Recovery.
+type Recovery struct {
+	AttemptId        string   `json:"attemptId"`
+	Decision         *string  `json:"decision,omitempty"`
+	Diff             string   `json:"diff"`
+	History          []string `json:"history"`
+	Impact           *string  `json:"impact,omitempty"`
+	InputUnavailable *bool    `json:"inputUnavailable,omitempty"`
+	Stopped          bool     `json:"stopped"`
+	ThreadId         string   `json:"threadId"`
+	TurnId           string   `json:"turnId"`
+}
+
 // Run defines model for Run.
 type Run struct {
 	// EventPosition Zero before the first event.
@@ -350,6 +370,14 @@ type StreamRunEventsParams struct {
 	LastEventID *EventPosition `json:"Last-Event-ID,omitempty"`
 }
 
+// DecideRecoveryJSONBody defines parameters for DecideRecovery.
+type DecideRecoveryJSONBody struct {
+	Decision DecideRecoveryJSONBodyDecision `json:"decision"`
+}
+
+// DecideRecoveryJSONBodyDecision defines parameters for DecideRecovery.
+type DecideRecoveryJSONBodyDecision string
+
 // PutSecretJSONBody defines parameters for PutSecret.
 type PutSecretJSONBody struct {
 	// Value At most 2560 UTF-8 bytes
@@ -385,6 +413,9 @@ type UpdateTrustJSONRequestBody = Trust
 
 // RespondHumanJSONRequestBody defines body for RespondHuman for application/json ContentType.
 type RespondHumanJSONRequestBody RespondHumanJSONBody
+
+// DecideRecoveryJSONRequestBody defines body for DecideRecovery for application/json ContentType.
+type DecideRecoveryJSONRequestBody DecideRecoveryJSONBody
 
 // PutSecretJSONRequestBody defines body for PutSecret for application/json ContentType.
 type PutSecretJSONRequestBody PutSecretJSONBody
@@ -484,6 +515,12 @@ type ServerInterface interface {
 
 	// (GET /api/v1/runs/{id}/history/attempts/{attemptId}/log)
 	DownloadAttemptLog(w http.ResponseWriter, r *http.Request, id RunId, attemptId string)
+
+	// (GET /api/v1/runs/{id}/recovery/{attemptId})
+	GetRecovery(w http.ResponseWriter, r *http.Request, id RunId, attemptId string)
+
+	// (POST /api/v1/runs/{id}/recovery/{attemptId})
+	DecideRecovery(w http.ResponseWriter, r *http.Request, id RunId, attemptId string)
 
 	// (GET /api/v1/secrets)
 	ListSecrets(w http.ResponseWriter, r *http.Request)
@@ -655,6 +692,16 @@ func (_ Unimplemented) ListRunAttempts(w http.ResponseWriter, r *http.Request, i
 
 // (GET /api/v1/runs/{id}/history/attempts/{attemptId}/log)
 func (_ Unimplemented) DownloadAttemptLog(w http.ResponseWriter, r *http.Request, id RunId, attemptId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/runs/{id}/recovery/{attemptId})
+func (_ Unimplemented) GetRecovery(w http.ResponseWriter, r *http.Request, id RunId, attemptId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/runs/{id}/recovery/{attemptId})
+func (_ Unimplemented) DecideRecovery(w http.ResponseWriter, r *http.Request, id RunId, attemptId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1703,6 +1750,92 @@ func (siw *ServerInterfaceWrapper) DownloadAttemptLog(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetRecovery operation middleware
+func (siw *ServerInterfaceWrapper) GetRecovery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attemptId" -------------
+	var attemptId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", chi.URLParam(r, "attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRecovery(w, r, id, attemptId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecideRecovery operation middleware
+func (siw *ServerInterfaceWrapper) DecideRecovery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id RunId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attemptId" -------------
+	var attemptId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", chi.URLParam(r, "attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	ctx = context.WithValue(ctx, CSRFScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideRecovery(w, r, id, attemptId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSecrets operation middleware
 func (siw *ServerInterfaceWrapper) ListSecrets(w http.ResponseWriter, r *http.Request) {
 
@@ -2074,6 +2207,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/runs/{id}/history/attempts/{attemptId}/log", wrapper.DownloadAttemptLog)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/runs/{id}/recovery/{attemptId}", wrapper.GetRecovery)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/runs/{id}/recovery/{attemptId}", wrapper.DecideRecovery)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/secrets", wrapper.ListSecrets)

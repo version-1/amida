@@ -65,6 +65,7 @@ type Attempt struct {
 const WaitingApproval = "waiting_approval"
 const AttemptRunning = "running"
 const HumanApproval = "human_approval"
+const WaitingRecovery = "waiting_recovery"
 
 // Attempts are store-managed. Only the last attempt of a node can finish.
 type Checkpoint struct {
@@ -212,13 +213,19 @@ func (c *Checkpoint) applyAttempt(a Attempt, next RunState) error {
 	if last < 0 || history[last].ID != a.ID {
 		return ErrStaleAttempt
 	}
-	// Only the pending Human attempt may transition directly from waiting.
+	// Manual decisions must match the pending attempt and consume its wait.
 	if !running || c.State.Nodes[a.NodeRunID].Status != AttemptRunning {
 		id := a.NodeRunID
 		_, stillWaiting := next.Waits[id]
-		if history[last].Status != "waiting" || c.State.Nodes[id].Status != "waiting" ||
-			c.State.Waits[id].Kind != HumanApproval || stillWaiting || next.Nodes[id].Status != a.Status ||
-			(a.Status != "succeeded" && a.Status != "failed" && a.Status != "retrying") {
+		wait := c.State.Waits[id]
+		valid := wait.Kind == HumanApproval && c.State.Nodes[id].Status == "waiting" &&
+			(a.Status == "succeeded" || a.Status == "failed" || a.Status == "retrying")
+		if wait.Kind == WaitingRecovery && c.State.Nodes[id].Status == WaitingRecovery {
+			var r struct{ AttemptID, Decision string }
+			valid = json.Unmarshal(wait.Data, &r) == nil && r.AttemptID == a.ID &&
+				(r.Decision == "fail" && a.Status == "failed" || r.Decision == "cancel" && a.Status == "cancelled")
+		}
+		if history[last].Status != "waiting" || !valid || stillWaiting || next.Nodes[id].Status != a.Status {
 			return ErrStaleAttempt
 		}
 	}
@@ -237,6 +244,11 @@ func (s *Store) commitEvent(ctx context.Context, key RunKey, position int64, eve
 		return err
 	}
 	payload := event.Payload
+	if event.Kind == "recovery_decided" {
+		if err := recordRecovery(ctx, tx, key, payload); err != nil {
+			return err
+		}
+	}
 	if payload == nil {
 		payload = json.RawMessage("null")
 	}

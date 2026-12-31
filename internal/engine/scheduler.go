@@ -28,8 +28,9 @@ type Dispatch struct {
 }
 
 type Response struct {
-	Result Result
-	Wait   *store.WaitState
+	AfterCommit func(context.Context) error
+	Result      Result
+	Wait        *store.WaitState
 }
 
 // Notification resumes a saved wait or reports a reconciled invocation.
@@ -43,15 +44,17 @@ type Notification struct {
 // Scheduler has one owner per persisted Graph Run. Fork returns all copies
 // in branch index order. Execute runs outside the checkpoint transaction.
 type Scheduler struct {
-	Inbox   *HumanInbox
-	Store   RunStore
-	Key     store.RunKey
-	Graph   Graph
-	Slots   int
-	Root    string
-	Isolate func(context.Context, string) (string, error)
-	Fork    func(ctx context.Context, parent, id string, count int) ([]string, error)
-	Execute func(context.Context, Dispatch) Response
+	CancelRun     <-chan struct{}
+	CancelPending chan struct{}
+	Inbox         *HumanInbox
+	Store         RunStore
+	Key           store.RunKey
+	Graph         Graph
+	Slots         int
+	Root          string
+	Isolate       func(context.Context, string) (string, error)
+	Fork          func(ctx context.Context, parent, id string, count int) ([]string, error)
+	Execute       func(context.Context, Dispatch) Response
 	// Reconcile looks up a saved invocation without starting it. A nil response
 	// leaves the slot reserved until a matching notification arrives.
 	Reconcile func(context.Context, store.Attempt) *Response
@@ -105,6 +108,8 @@ func (s Scheduler) Run(ctx context.Context, changes <-chan Notification) error {
 	var copies []string
 	childCopies := map[string][]string{}
 	checked := map[string]bool{}
+	cancelRun := s.CancelRun
+	cancelling := false
 loop:
 	for {
 		if err := ctx.Err(); err != nil {
@@ -121,6 +126,34 @@ loop:
 		now := time.Now()
 		if c.graph.Outcome() != "" {
 			return nil
+		}
+		select {
+		case <-cancelRun:
+			cancelRun = nil
+			cancelling = true
+		default:
+		}
+		if cancelling && !c.graph.UserCancelled {
+			c.graph.UserCancelled = true
+			c.graph.State.CancelRequested = true
+			kept := c.graph.Pending[:0]
+			for _, w := range c.graph.Pending {
+				if w.Phase == Running {
+					w.Phase = Cancelling
+				}
+				wait := c.State.Waits[w.Run.ID]
+				var r Recovery
+				held := w.Phase == Waiting && wait.Kind == WaitingRecovery && json.Unmarshal(wait.Data, &r) == nil && r.Decision != "retry"
+				if w.Phase == Cancelling || held {
+					kept = append(kept, w)
+				}
+			}
+			c.graph.Pending = kept
+			err = s.save(ctx, &c, store.Attempt{}, "run_interrupt_requested", nil)
+			if err != nil && !errors.Is(err, store.ErrRunConflict) {
+				return err
+			}
+			continue
 		}
 		frames, err := c.frames(s, now)
 		if err != nil {
@@ -169,6 +202,12 @@ loop:
 			}
 		}
 		if note.AttemptID != "" {
+			if note.AfterCommit != nil {
+				// Closing approvals may synchronously notify this loop.
+				if cancel := workers[note.AttemptID]; cancel != nil {
+					cancel()
+				}
+			}
 			for _, f := range frames {
 				c.active = f
 				err = f.accept(ctx, &c, &note, &copies, workers[note.AttemptID] == nil)
@@ -184,6 +223,10 @@ loop:
 			continue
 		}
 		busy := c.reconcile(frames, workers)
+		if cancelling && busy == 0 && s.CancelPending != nil {
+			close(s.CancelPending)
+			s.CancelPending = nil
+		}
 		var next time.Time
 		for _, f := range frames {
 			c.active = f
@@ -232,6 +275,9 @@ loop:
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-cancelRun:
+			cancelRun = nil
+			cancelling = true
 		case reply = <-replies:
 		case <-wake:
 		case note = <-done:
@@ -303,9 +349,12 @@ func (s Scheduler) accept(ctx context.Context, c *checkpoint, n *Notification, c
 	if a.ID != n.AttemptID {
 		return nil
 	}
-	for _, w := range c.current().Pending {
+	for i, w := range c.current().Pending {
 		if w.Child != nil || w.Run.ID != n.RunID {
 			continue
+		}
+		if n.approvalDelta != 0 && w.Phase != Running {
+			return nil
 		}
 		if n.approvalDelta != 0 && w.Phase == Running && a.Status == store.AttemptRunning {
 			node := c.State.Nodes[n.RunID]
@@ -318,7 +367,7 @@ func (s Scheduler) accept(ctx context.Context, c *checkpoint, n *Notification, c
 			return s.save(ctx, c, a, kind, nil)
 		}
 		if n.Resume {
-			if c.State.Waits[n.RunID].Kind == store.HumanApproval {
+			if kind := c.State.Waits[n.RunID].Kind; kind == store.HumanApproval || kind == WaitingRecovery {
 				return nil
 			}
 			if w.Phase != Waiting || a.Status != string(Waiting) {
@@ -334,20 +383,20 @@ func (s Scheduler) accept(ctx context.Context, c *checkpoint, n *Notification, c
 			node := c.State.Nodes[n.RunID]
 			// A confirmed external completion must not turn into a retry
 			// merely because reconciliation happened after the Action deadline.
-			if exhausted(node.Remaining) || (!recovered && exhausted(node.ActionRemaining)) {
-				n.Response = Response{Result: Result{At: c.State.MeasuredAt, Error: Timeout}}
+			if (n.Wait == nil || n.Wait.Kind != WaitingRecovery) && (exhausted(node.Remaining) || (!recovered && exhausted(node.ActionRemaining))) {
+				n.Result = Result{At: c.State.MeasuredAt, Error: Timeout}
 			}
 			if n.Wait == nil && node.Remaining != nil {
 				c.setDeadline(n.RunID, c.State.MeasuredAt.Add(*node.Remaining))
 			}
 		}
-		if n.Wait != nil && w.Phase == Running {
-			c.current().SetWaiting(n.RunID, true)
+		if n.Wait != nil && (w.Phase == Running || n.Wait.Kind == WaitingRecovery) {
+			c.current().Pending[i].Phase = Waiting
 			if c.State.Waits == nil {
 				c.State.Waits = map[string]store.WaitState{}
 			}
 			wait := *n.Wait
-			if d := s.Graph.Nodes[w.Run.NodeID].WaitTimeout; d > 0 {
+			if d := s.Graph.Nodes[w.Run.NodeID].WaitTimeout; d > 0 && wait.Kind != WaitingRecovery {
 				end := c.State.MeasuredAt.Add(d)
 				if wait.Deadline == nil || end.Before(*wait.Deadline) {
 					wait.Deadline = &end
@@ -376,7 +425,13 @@ func (s Scheduler) accept(ctx context.Context, c *checkpoint, n *Notification, c
 			}
 			a.Result = data
 		}
-		return s.save(ctx, c, a, "attempt_finished", change.Events)
+		if err := s.save(ctx, c, a, "attempt_finished", change.Events); err != nil {
+			return err
+		}
+		if n.AfterCommit != nil {
+			return n.AfterCommit(context.WithoutCancel(ctx))
+		}
+		return nil
 	}
 	return nil
 }

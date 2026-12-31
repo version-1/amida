@@ -8,6 +8,7 @@ import (
 
 	"github.com/version-1/amida/internal/action"
 	"github.com/version-1/amida/internal/artifact"
+	"github.com/version-1/amida/internal/codex"
 	"github.com/version-1/amida/internal/engine"
 	"github.com/version-1/amida/internal/project"
 	"github.com/version-1/amida/internal/store"
@@ -46,6 +47,8 @@ type node struct {
 }
 
 type runPlan struct {
+	app      *codex.Supervisor
+	agents   map[string]*action.AgentPlan
 	Graph    engine.Graph
 	Slots    int
 	Start    string
@@ -96,13 +99,26 @@ func prepareRun(fixed *workflow.Snapshot, input any) (*runPlan, error) {
 	p := &runPlan{Slots: max(1, def.Slots), Start: root.Start, output: out, publish: root.Publish,
 		Graph:    engine.Graph{IncludeHumanWait: def.Include, Nodes: map[string]engine.Node{}, Joins: map[string]engine.Join{}, MaxNodeRuns: root.Limit, WorkflowTimeout: time.Duration(def.Timeout), Timeout: time.Duration(root.Timeout)},
 		attempts: map[string]action.Attempt{}, exports: map[string][]action.Export{}}
-	for _, n := range root.Nodes {
+	var raw struct {
+		Root struct{ Nodes []json.RawMessage }
+	}
+	if err := json.Unmarshal(fixed.Workflow, &raw); err != nil {
+		return nil, err
+	}
+	p.agents = make(map[string]*action.AgentPlan)
+	for i, n := range root.Nodes {
 		var human *action.Human
 		if n.Action.Type == "human" {
 			human = &action.Human{Prompt: n.Action.Prompt}
 			if human.Validate() != nil {
 				return nil, workflow.ErrInvalid
 			}
+		} else if n.Action.Type == "agent" {
+			agent, err := action.CompileAgent(raw.Root.Nodes[i])
+			if err != nil {
+				return nil, err
+			}
+			p.agents[n.ID] = agent
 		} else if err := n.Action.Validate(); err != nil {
 			return nil, err
 		}
@@ -155,11 +171,19 @@ func (p *runPlan) Scheduler(service project.Service, key store.RunKey, root work
 		}
 		return paths, err
 	}
+	var retries sync.Map
 	execute := func(ctx context.Context, d engine.Dispatch) engine.Response {
-		if _, err := service.ForExecution(ctx, key.InstanceID); err != nil {
+		profile, err := service.ForExecution(ctx, key.InstanceID)
+		if err != nil {
 			return engine.Response{Result: engine.Result{Error: engine.Permission}}
 		}
 		n := d.Work.Run
+		if agent := p.agents[n.NodeID]; agent != nil {
+			mu.RLock()
+			work := spaces[d.Workspace]
+			mu.RUnlock()
+			return executeAgent(ctx, p.app, service, key, profile, work, agent, d, &retries)
+		}
 		a := p.attempts[n.NodeID]
 		a.ID, a.Workspace, a.Values = d.ID, d.Workspace, values(d.State)
 		res := action.Executor{Lookup: service.Lookup(ctx, key.InstanceID)}.Run(ctx, a)

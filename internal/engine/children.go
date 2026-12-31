@@ -151,6 +151,9 @@ func (f *frame) result() Result {
 // a call, including after a restart between child and caller completion.
 func (f *frame) advance(ctx context.Context, c *checkpoint, workers map[string]context.CancelFunc, now time.Time, copies map[string][]string) (bool, error) {
 	c.active = f
+	if changed, err := f.applyRecovery(ctx, c, now, copies); changed {
+		return true, err
+	}
 	if f.caller != nil {
 		w := f.caller
 		n := c.State.Nodes[w.Run.ID]

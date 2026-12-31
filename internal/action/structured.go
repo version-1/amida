@@ -103,6 +103,7 @@ type AgentRun struct {
 }
 
 type AgentTurn struct {
+	original AgentAttempt
 	*codex.ActiveTurn
 	events        codex.TurnResult
 	diagnostics   *codex.Diagnostics
@@ -147,6 +148,7 @@ func (e Executor) StartAgent(ctx context.Context, p *AgentPlan, run AgentRun, se
 	a.Turn = codex.TurnRequest{AttemptID: a.Turn.AttemptID, Cwd: t.work.Path(), Action: p.settings, Input: []json.RawMessage{item}, OutputSchema: bytes.Clone(p.schema)}
 	t.diagnostics = server.Diagnostics(t.source.RunKey, a.GraphRunID, a.NodeRunID, secrets)
 	a.Turn.Diagnostics = t.diagnostics
+	t.original = a
 	t.ActiveTurn, err = a.Start(ctx, server, db, checkpoint)
 	if err != nil {
 		return nil, err

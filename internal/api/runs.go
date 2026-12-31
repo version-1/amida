@@ -110,6 +110,7 @@ func (s server) StartRun(w http.ResponseWriter, r *http.Request, id WorkflowId) 
 		invalid(w)
 		return
 	}
+	plan.app = s.app
 	key := store.RunKey{InstanceID: instance, RunID: uuid.New()}
 	initial, err := engine.InitialState(engine.StartGraph(key.RunID.String(), plan.Start, body.Input))
 	if err != nil {

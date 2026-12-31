@@ -87,6 +87,9 @@ func (c *checkpoint) syncNodes(a *store.Attempt) {
 			node := state.Nodes[id]
 			node.NodeID = w.Run.NodeID
 			node.Status = string(w.Phase)
+			if w.Phase == Waiting && state.Waits[id].Kind == WaitingRecovery {
+				node.Status = WaitingRecovery
+			}
 			if w.Phase == Running && node.Approvals > 0 {
 				node.Status = store.WaitingApproval
 			} else {
@@ -101,7 +104,7 @@ func (c *checkpoint) syncNodes(a *store.Attempt) {
 	}
 	syncGraph(&c.graph)
 	for id, node := range state.Nodes {
-		if !live[id] && (node.Status == string(Ready) || node.Status == string(Waiting)) {
+		if !live[id] && (node.Status == string(Ready) || node.Status == string(Waiting) || node.Status == WaitingRecovery) {
 			delete(state.Waits, id)
 			node.Status = "cancelled"
 			state.Nodes[id] = node
@@ -116,7 +119,7 @@ func (s Scheduler) save(ctx context.Context, c *checkpoint, a store.Attempt, kin
 	}
 	c.State.Data = data
 	attempt := &a
-	if kind == "waiting_approval" || kind == "approval_closed" || kind == "resume_requested" || kind == "deadline_expired" {
+	if kind == "waiting_approval" || kind == "approval_closed" || kind == "resume_requested" || kind == "deadline_expired" || kind == "run_interrupt_requested" {
 		attempt = nil
 	}
 	c.syncNodes(attempt)

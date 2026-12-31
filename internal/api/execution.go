@@ -11,6 +11,7 @@ import (
 )
 
 type execution struct {
+	interrupt func()
 	scheduler *engine.Scheduler
 	cancel    context.CancelFunc
 	done      chan struct{}
@@ -82,6 +83,12 @@ func (r *runs) start(db runStore, s engine.Scheduler) {
 	s.Inbox = engine.NewHumanInbox()
 	background, cancel := context.WithCancel(context.Background())
 	job := &execution{scheduler: &s, cancel: cancel, done: make(chan struct{})}
+	if len(db.plan.agents) > 0 {
+		request := make(chan struct{})
+		job.interrupt = sync.OnceFunc(func() { close(request) })
+		s.CancelRun = request
+		s.CancelPending = make(chan struct{})
+	}
 	r.active[s.Key] = job
 	s.Store = db
 	go func() {
@@ -97,7 +104,7 @@ func (r *runs) start(db runStore, s engine.Scheduler) {
 			preserve := false
 			if shutdown && errors.Is(err, context.Canceled) {
 				snap, readErr := db.ReadRun(context.Background(), s.Key)
-				preserve = readErr != nil || pendingHuman(snap)
+				preserve = readErr != nil || pendingDecision(snap)
 			}
 			if !preserve {
 				job.err = terminate(db.Store, s.Key, status)
@@ -151,7 +158,7 @@ func terminate(db *store.Store, key store.RunKey, status string) error {
 				return err
 			}
 			for id, n := range u.State.Nodes {
-				if n.Status == "ready" || n.Status == "waiting" {
+				if n.Status == "ready" || n.Status == "waiting" || n.Status == engine.WaitingRecovery {
 					n.Status = status
 					u.State.Nodes[id] = n
 				}
@@ -173,8 +180,14 @@ func (r *runs) cancel(ctx context.Context, key store.RunKey) error {
 	if job == nil {
 		return nil
 	}
-	job.cancel()
+	if job.interrupt != nil {
+		job.interrupt()
+	} else {
+		job.cancel()
+	}
 	select {
+	case <-job.scheduler.CancelPending:
+		return nil
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-job.done:

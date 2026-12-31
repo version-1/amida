@@ -39,6 +39,18 @@ export interface CodexModel {
   efforts: string[];
 }
 
+export interface Recovery {
+  attemptId: string;
+  threadId: string;
+  turnId: string;
+  stopped: boolean;
+  inputUnavailable?: boolean;
+  diff: string;
+  history: string[];
+  decision?: string;
+  impact?: string;
+}
+
 export type ApprovalRecordOperation = { [key: string]: unknown };
 
 export type ApprovalRecordStatus =
@@ -340,6 +352,20 @@ export type RunSnapshotResponse = Run;
  */
 export type ErrorResponse = ApiError;
 
+export type DecideRecoveryBodyDecision =
+  (typeof DecideRecoveryBodyDecision)[keyof typeof DecideRecoveryBodyDecision];
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const DecideRecoveryBodyDecision = {
+  retry: "retry",
+  fail: "fail",
+  cancel: "cancel",
+} as const;
+
+export type DecideRecoveryBody = {
+  decision: DecideRecoveryBodyDecision;
+};
+
 export type AnswerApprovalBody = {
   decision: string;
 };
@@ -465,6 +491,99 @@ export type HTTPStatusCodes =
   | HTTPStatusCode3xx
   | HTTPStatusCode4xx
   | HTTPStatusCode5xx;
+
+export type getRecoveryResponse200 = {
+  data: Recovery;
+  status: 200;
+};
+
+export type getRecoveryResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type getRecoveryResponseSuccess = getRecoveryResponse200 & {
+  headers: Headers;
+};
+export type getRecoveryResponseError = getRecoveryResponseDefault & {
+  headers: Headers;
+};
+
+export type getRecoveryResponse =
+  | getRecoveryResponseSuccess
+  | getRecoveryResponseError;
+
+export const getGetRecoveryUrl = (id: string, attemptId: string) => {
+  return `/api/v1/runs/${id}/recovery/${attemptId}`;
+};
+
+export const getRecovery = async (
+  id: string,
+  attemptId: string,
+  options?: RequestInit,
+): Promise<getRecoveryResponse> => {
+  const res = await fetch(getGetRecoveryUrl(id, attemptId), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRecoveryResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getRecoveryResponse;
+};
+
+export type decideRecoveryResponse202 = {
+  data: Recovery;
+  status: 202;
+};
+
+export type decideRecoveryResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 202>;
+};
+
+export type decideRecoveryResponseSuccess = decideRecoveryResponse202 & {
+  headers: Headers;
+};
+export type decideRecoveryResponseError = decideRecoveryResponseDefault & {
+  headers: Headers;
+};
+
+export type decideRecoveryResponse =
+  | decideRecoveryResponseSuccess
+  | decideRecoveryResponseError;
+
+export const getDecideRecoveryUrl = (id: string, attemptId: string) => {
+  return `/api/v1/runs/${id}/recovery/${attemptId}`;
+};
+
+export const decideRecovery = async (
+  id: string,
+  attemptId: string,
+  decideRecoveryBody: DecideRecoveryBody,
+  options?: RequestInit,
+): Promise<decideRecoveryResponse> => {
+  const res = await fetch(getDecideRecoveryUrl(id, attemptId), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(decideRecoveryBody),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: decideRecoveryResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as decideRecoveryResponse;
+};
 
 export type listApprovalsResponse200 = {
   data: ApprovalRecord[];

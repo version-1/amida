@@ -25,6 +25,7 @@ type eventQueue struct {
 	held     map[Scope][]Event
 	ready    []Event
 	wake     chan struct{}
+	changed  chan struct{}
 }
 
 func newEventQueue() eventQueue {
@@ -100,6 +101,10 @@ func (t *Transport) notify(m message) error {
 }
 
 func (q *eventQueue) enqueue(e Event) {
+	if q.changed != nil {
+		close(q.changed)
+		q.changed = nil
+	}
 	e.AttemptID = q.bindings[e.Scope]
 	q.ready = append(q.ready, e)
 	select {

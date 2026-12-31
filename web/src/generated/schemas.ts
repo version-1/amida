@@ -6,6 +6,58 @@
  */
 import * as zod from "zod";
 
+export const getRecoveryPathIdRegExp = new RegExp("^[A-Za-z0-9_-]+$");
+
+export const getRecoveryParams = zod.object({
+  id: zod.string().regex(getRecoveryPathIdRegExp),
+  attemptId: zod.string(),
+});
+
+export const getRecovery200Response = zod.object({
+  attemptId: zod.string(),
+  threadId: zod.string(),
+  turnId: zod.string(),
+  stopped: zod.boolean(),
+  inputUnavailable: zod.boolean().optional(),
+  diff: zod.string(),
+  history: zod.array(zod.string()),
+  decision: zod.string().optional(),
+  impact: zod.string().optional(),
+});
+
+export const getRecoveryDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const decideRecoveryPathIdRegExp = new RegExp("^[A-Za-z0-9_-]+$");
+
+export const decideRecoveryParams = zod.object({
+  id: zod.string().regex(decideRecoveryPathIdRegExp),
+  attemptId: zod.string(),
+});
+
+export const decideRecoveryBody = zod.object({
+  decision: zod.enum(["retry", "fail", "cancel"]),
+});
+
+export const decideRecovery202Response = zod.object({
+  attemptId: zod.string(),
+  threadId: zod.string(),
+  turnId: zod.string(),
+  stopped: zod.boolean(),
+  inputUnavailable: zod.boolean().optional(),
+  diff: zod.string(),
+  history: zod.array(zod.string()),
+  decision: zod.string().optional(),
+  impact: zod.string().optional(),
+});
+
+export const decideRecoveryDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
 export const listApprovals200ResponseItem = zod.object({
   id: zod.string(),
   instanceId: zod.string(),

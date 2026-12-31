@@ -69,6 +69,10 @@ func (c *checkpoint) wake(now time.Time, free bool) time.Time {
 		}
 	}
 	for _, w := range c.current().Pending {
+		if w.Phase == Waiting && c.State.Waits[w.Run.ID].Kind == WaitingRecovery {
+			consider(now.Add(500 * time.Millisecond))
+			continue
+		}
 		if w.Child != nil || w.Phase == Cancelling {
 			continue
 		}
@@ -118,6 +122,9 @@ func (s Scheduler) expire(ctx context.Context, c *checkpoint, workers map[string
 	}
 	for i, w := range c.current().Pending {
 		id := w.Run.ID
+		if w.Phase == Waiting && c.State.Waits[id].Kind == WaitingRecovery {
+			continue
+		}
 		n := c.State.Nodes[id]
 		class := ErrorClass("")
 		if exhausted(n.Remaining) || ((w.Phase != Ready || c.resuming(w)) && exhausted(n.ActionRemaining)) {
