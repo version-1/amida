@@ -20,12 +20,26 @@ type Artifact struct {
 
 // RecordArtifact commits provenance only after the caller has sealed the file.
 func (s *Store) RecordArtifact(ctx context.Context, a Artifact) error {
+	return s.RecordArtifacts(ctx, []Artifact{a})
+}
+
+// RecordArtifacts publishes all metadata and provenance in one transaction.
+func (s *Store) RecordArtifacts(ctx context.Context, files []Artifact) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 	q := db.New(tx)
+	for _, a := range files {
+		if err := recordArtifact(ctx, q, a); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func recordArtifact(ctx context.Context, q *db.Queries, a Artifact) error {
 	run, err := q.ReadRun(ctx, db.ReadRunParams{InstanceID: a.InstanceID.String(), ID: a.RunID.String()})
 	if err != nil {
 		return err
@@ -50,7 +64,7 @@ func (s *Store) RecordArtifact(ctx context.Context, a Artifact) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 func (s *Store) Artifact(ctx context.Context, instance, id uuid.UUID) (Artifact, error) {

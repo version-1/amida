@@ -33,7 +33,8 @@ type Output struct {
 	Inputs                     []uuid.UUID
 }
 
-var errUnsafe = errors.New("unsafe artifact path")
+// ErrUnsafe indicates an invalid or inaccessible workspace file.
+var ErrUnsafe = errors.New("unsafe artifact path")
 
 // Descend from the trusted daemon directory, including for workspace roots.
 func (s *Service) directory(path string, create bool) (*os.Root, error) {
@@ -51,7 +52,7 @@ func (s *Service) directory(path string, create bool) (*os.Root, error) {
 		info, err := root.Lstat(part)
 		if err != nil || !info.IsDir() {
 			_ = root.Close()
-			return nil, errUnsafe
+			return nil, ErrUnsafe
 		}
 		child, err := root.OpenRoot(part)
 		_ = root.Close()
@@ -67,7 +68,7 @@ func (s *Service) work(key store.RunKey, w workspace.Workspace) (*os.Root, error
 	run := filepath.Join("workspaces", key.InstanceID.String(), key.RunID.String())
 	rel, err := filepath.Rel(filepath.Join(s.base, run), w.Path())
 	if err != nil || !filepath.IsLocal(rel) || rel == "." {
-		return nil, errUnsafe
+		return nil, ErrUnsafe
 	}
 	return s.directory(filepath.Join(run, rel), false)
 }
@@ -88,11 +89,11 @@ func validPath(root *os.Root, path string) bool {
 
 func regular(root *os.Root, path string) (*os.File, error) {
 	if !validPath(root, path) {
-		return nil, errUnsafe
+		return nil, ErrUnsafe
 	}
 	before, err := root.Lstat(path)
 	if err != nil || !before.Mode().IsRegular() {
-		return nil, errUnsafe
+		return nil, ErrUnsafe
 	}
 	f, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
@@ -101,14 +102,14 @@ func regular(root *os.Root, path string) (*os.File, error) {
 	after, err := f.Stat()
 	if err != nil || !os.SameFile(before, after) || after.Sys().(*syscall.Stat_t).Nlink != 1 {
 		_ = f.Close()
-		return nil, errUnsafe
+		return nil, ErrUnsafe
 	}
 	return f, nil
 }
 
 func copyNew(root *os.Root, path string, src io.Reader, mode fs.FileMode) (int64, error) {
 	if !validPath(root, path) {
-		return 0, errUnsafe
+		return 0, ErrUnsafe
 	}
 	f, err := root.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
@@ -122,16 +123,66 @@ func copyNew(root *os.Root, path string, src io.Reader, mode fs.FileMode) (int64
 }
 
 func (s *Service) Register(ctx context.Context, w workspace.Workspace, out Output) (store.Artifact, error) {
-	var zero store.Artifact
+	files, err := s.RegisterBatch(ctx, w, []Output{out})
+	if err != nil {
+		return store.Artifact{}, err
+	}
+	return files[0], nil
+}
+
+// RegisterBatch seals every file before making any of them visible.
+func (s *Service) RegisterBatch(ctx context.Context, w workspace.Workspace, outputs []Output) ([]store.Artifact, error) {
+	if len(outputs) == 0 {
+		return nil, ctx.Err()
+	}
+	// Reject invalid batches before creating immutable copies. seal opens
+	// each source securely again in case the workspace changed meanwhile.
+	if len(outputs) > 1 {
+		for _, out := range outputs {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			src, err := s.source(w, out)
+			if err != nil {
+				return nil, err
+			}
+			if err = src.Close(); err != nil {
+				return nil, err
+			}
+		}
+	}
+	files := make([]store.Artifact, 0, len(outputs))
+	for _, out := range outputs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		a, err := s.seal(w, out)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, a)
+	}
+	if err := s.db.RecordArtifacts(ctx, files); err != nil {
+		return nil, err
+	}
+	return files, nil
+}
+
+func (s *Service) source(w workspace.Workspace, out Output) (*os.File, error) {
 	if media, _, err := mime.ParseMediaType(out.MediaType); err != nil || !strings.Contains(media, "/") {
-		return zero, errUnsafe
+		return nil, ErrUnsafe
 	}
 	work, err := s.work(out.RunKey, w)
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
 	defer func() { _ = work.Close() }()
-	src, err := regular(work, out.Path)
+	return regular(work, out.Path)
+}
+
+func (s *Service) seal(w workspace.Workspace, out Output) (store.Artifact, error) {
+	var zero store.Artifact
+	src, err := s.source(w, out)
 	if err != nil {
 		return zero, err
 	}
@@ -156,9 +207,6 @@ func (s *Service) Register(ctx context.Context, w workspace.Workspace, out Outpu
 		ID: id, RunKey: out.RunKey, NodeRunID: out.NodeRunID,
 		Name: filepath.Base(out.Path), MediaType: out.MediaType, Size: size,
 		Inputs: append([]uuid.UUID{}, out.Inputs...),
-	}
-	if err = s.db.RecordArtifact(ctx, a); err != nil {
-		return zero, err
 	}
 	return a, nil
 }
@@ -188,7 +236,7 @@ func (s *Service) Open(ctx context.Context, instance, id uuid.UUID) (io.ReadClos
 	info, err := file.Stat()
 	if err != nil || info.Size() != a.Size {
 		_ = file.Close()
-		return nil, errUnsafe
+		return nil, ErrUnsafe
 	}
 	return file, nil
 }
