@@ -70,21 +70,30 @@ func (c *checkpoint) syncNodes(a *store.Attempt) {
 		state.Nodes[a.NodeRunID] = node
 	}
 	live := map[string]bool{}
-	for _, w := range c.graph.Pending {
-		id := w.Run.ID
-		live[id] = true
-		if w.Phase != Waiting {
-			state.Status = store.AttemptRunning
+	var syncGraph func(*GraphRun)
+	syncGraph = func(g *GraphRun) {
+		for _, w := range g.Pending {
+			id := w.Run.ID
+			live[id] = true
+			if w.Child != nil {
+				if w.Child.Run.Outcome() != "" {
+					state.Status = store.AttemptRunning
+				}
+				syncGraph(w.Child.Run)
+			} else if w.Phase != Waiting {
+				state.Status = store.AttemptRunning
+			}
+			node := state.Nodes[id]
+			node.NodeID = w.Run.NodeID
+			node.Status = string(w.Phase)
+			// Store keeps the attempt running until cancellation is acknowledged.
+			if w.Phase == Cancelling {
+				node.Status = store.AttemptRunning
+			}
+			state.Nodes[id] = node
 		}
-		node := state.Nodes[id]
-		node.NodeID = w.Run.NodeID
-		node.Status = string(w.Phase)
-		// Store keeps the attempt running until cancellation is acknowledged.
-		if w.Phase == Cancelling {
-			node.Status = store.AttemptRunning
-		}
-		state.Nodes[id] = node
 	}
+	syncGraph(&c.graph)
 	for id, node := range state.Nodes {
 		if !live[id] && (node.Status == string(Ready) || node.Status == string(Waiting)) {
 			delete(state.Waits, id)
