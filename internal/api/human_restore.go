@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/google/uuid"
+	"github.com/version-1/amida/internal/codex"
 	"github.com/version-1/amida/internal/engine"
 	"github.com/version-1/amida/internal/project"
 	"github.com/version-1/amida/internal/store"
@@ -13,16 +14,16 @@ import (
 	"github.com/version-1/amida/internal/workspace"
 )
 
-func pendingHuman(snap store.Snapshot) bool {
+func pendingDecision(snap store.Snapshot) bool {
 	for _, wait := range snap.State.Waits {
-		if wait.Kind == store.HumanApproval {
+		if wait.Kind == store.HumanApproval || wait.Kind == engine.WaitingRecovery {
 			return true
 		}
 	}
 	return false
 }
 
-func (r *runs) restoreHuman(service project.Service, instance uuid.UUID) {
+func (r *runs) restoreDecisions(service project.Service, instance uuid.UUID, app *codex.Supervisor) {
 	ctx := context.Background()
 	db := service.Store
 	ids, err := db.RunIDs(ctx, instance)
@@ -34,7 +35,7 @@ func (r *runs) restoreHuman(service project.Service, instance uuid.UUID) {
 	for _, id := range ids {
 		key := store.RunKey{InstanceID: instance, RunID: id}
 		snap, err := db.ReadRun(ctx, key)
-		if err != nil || !pendingHuman(snap) {
+		if err != nil || !pendingDecision(snap) {
 			continue
 		}
 		var graph engine.GraphRun
@@ -56,7 +57,28 @@ func (r *runs) restoreHuman(service project.Service, instance uuid.UUID) {
 				branches = append(branches, w)
 			}
 		}
-		s := plan.Scheduler(service, key, root, branches...)
+		// Resolved input can include secrets. It is never persisted across
+		// daemon restarts, so only Fail and Cancel remain available.
+		changed := false
+		for node, wait := range snap.State.Waits {
+			if wait.Kind != engine.WaitingRecovery {
+				continue
+			}
+			var recovery engine.Recovery
+			if json.Unmarshal(wait.Data, &recovery) != nil || !recovery.Stopped || recovery.Decision != "" {
+				continue
+			}
+			recovery.InputUnavailable = true
+			wait.Data, _ = json.Marshal(recovery)
+			snap.State.Waits[node] = wait
+			changed = true
+		}
+		if changed {
+			if err := db.UpdateRun(ctx, key, store.RunUpdate{ExpectedPosition: snap.Position, State: snap.State, Event: store.Event{Kind: "recovery_input_unavailable"}}); err != nil {
+				continue
+			}
+		}
+		s := plan.Scheduler(service, app, key, root, branches...)
 		r.start(runStore{db, plan}, s)
 	}
 }

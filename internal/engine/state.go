@@ -28,6 +28,7 @@ const (
 
 // Node is the fixed definition for the current run, with only outgoing edges.
 type Node struct {
+	Agent                               *action.AgentPlan
 	Human                               *action.Human
 	Action                              json.RawMessage
 	Local                               action.Definition

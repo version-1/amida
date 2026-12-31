@@ -22,6 +22,15 @@ func CompileSnapshotWithActions(snapshot workflow.Snapshot, prepare func(*Node) 
 		Timeout milliseconds `json:"timeout_ms"`
 		Include bool         `json:"include_human_wait"`
 	}
+	if prepare != nil {
+		local := prepare
+		prepare = func(n *Node) error {
+			if n.Agent != nil {
+				return nil
+			}
+			return local(n)
+		}
+	}
 	if err := json.Unmarshal(snapshot.Workflow, &doc); err != nil {
 		return Graph{}, err
 	}
@@ -69,7 +78,7 @@ func (c *compiler) graph(data json.RawMessage, depth int) (Graph, error) {
 		Start         string
 		Input, Output any
 		Publish       workflow.Bindings
-		Nodes         []nodeDefinition
+		Nodes         []json.RawMessage
 		Edges         []struct {
 			From string
 			Edge
@@ -88,7 +97,11 @@ func (c *compiler) graph(data json.RawMessage, depth int) (Graph, error) {
 	if g.Output, err = workflow.CompileSchema(d.Output); err != nil {
 		return Graph{}, err
 	}
-	for _, def := range d.Nodes {
+	for _, raw := range d.Nodes {
+		var def nodeDefinition
+		if err = json.Unmarshal(raw, &def); err != nil {
+			return Graph{}, err
+		}
 		var a struct {
 			action.GraphCall
 			Timeout milliseconds `json:"timeout_ms"`
@@ -104,6 +117,12 @@ func (c *compiler) graph(data json.RawMessage, depth int) (Graph, error) {
 		}
 		if def.InputSchema != nil {
 			if n.InputSchema, err = workflow.CompileSchema(def.InputSchema); err != nil {
+				return Graph{}, err
+			}
+		}
+		if a.Type == "agent" {
+			n.Agent, err = action.CompileAgent(raw)
+			if err != nil {
 				return Graph{}, err
 			}
 		}

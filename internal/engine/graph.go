@@ -52,6 +52,7 @@ func (w Work) WorkspaceBranch() (Branch, bool) {
 // GraphRun belongs to the serial scheduler. Persist it with each change.
 // State.Run holds the last decision, while Pending includes all live work.
 type GraphRun struct {
+	UserCancelled bool `json:",omitempty"`
 	State         State
 	Pending       []Work
 	Forks         map[string]*Fork
@@ -114,6 +115,9 @@ type Change struct {
 func (g *GraphRun) Outcome() Status {
 	if len(g.Pending) > 0 {
 		return ""
+	}
+	if g.UserCancelled {
+		return "cancelled"
 	}
 	if g.Expired != "" || g.LimitExceeded || g.State.HasFailure() {
 		return Failed

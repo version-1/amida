@@ -6,6 +6,42 @@ security:
   - LocalToken: []
   - BrowserSession: []
 paths:
+  /api/v1/runs/{id}/recovery/{attemptId}:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+      - { name: attemptId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getRecovery
+      responses:
+        '200':
+          description: Masked evidence for a pending decision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recovery' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: decideRecovery
+      security:
+        - LocalToken: []
+        - BrowserSession: []
+          CSRF: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [retry, fail, cancel] }
+      responses:
+        '202':
+          description: Decision and impact recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recovery' }
+        default: { $ref: '#/components/responses/Error' }
   /api/v1/approvals:
     get:
       operationId: listApprovals
@@ -648,6 +684,19 @@ components:
         efforts:
           type: array
           items: { type: string }
+    Recovery:
+      type: object
+      required: [attemptId, threadId, turnId, stopped, diff, history]
+      properties:
+        attemptId: {type: string}
+        threadId: {type: string}
+        turnId: {type: string}
+        stopped: {type: boolean}
+        inputUnavailable: {type: boolean}
+        diff: {type: string}
+        history: {type: array, items: {type: string}}
+        decision: {type: string}
+        impact: {type: string}
     ApprovalRecord:
       type: object
       required: [id, instanceId, projectId, runId, nodeId, attemptId, threadId, turnId, generation, requestId, method, operation, choices, deadline, status, decision]

@@ -133,7 +133,7 @@ func (s server) StartRun(w http.ResponseWriter, r *http.Request, id WorkflowId) 
 		runError(w)
 		return
 	}
-	if err = s.launch(ctx, runStore{db, plan}, plan.Scheduler(s.service, key, root), data, initial); err != nil {
+	if err = s.launch(ctx, runStore{db, plan}, plan.Scheduler(s.service, s.app, key, root), data, initial); err != nil {
 		_ = os.RemoveAll(filepath.Dir(root.Path()))
 		runError(w)
 		return

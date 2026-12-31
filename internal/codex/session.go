@@ -144,7 +144,11 @@ func (s *Supervisor) StartTurn(ctx context.Context, db *store.Store, key store.S
 		}
 		defer func() {
 			if !active {
-				err = errors.Join(err, d.Finish(durable, "failed", "start"))
+				if saved, lookupErr := db.CodexAttempt(durable, r.AttemptID); lookupErr == nil && saved.Active == 1 {
+					err = errors.Join(err, db.HoldTurn(durable, r.AttemptID))
+				} else {
+					err = errors.Join(err, d.Finish(durable, "failed", "start"))
+				}
 			}
 		}()
 	}
@@ -162,6 +166,12 @@ func (s *Supervisor) StartTurn(ctx context.Context, db *store.Store, key store.S
 	}
 	if err == nil {
 		err = t.Bind(scope, r.AttemptID)
+		// The child may exit just after returning its ID. Let the monitor
+		// reconcile this durable binding with the replacement process.
+		if err != nil && t.ctx.Err() != nil {
+			active = true
+			return &ActiveTurn{Scope: scope, Generation: t.generation, Transport: t, finish: finish}, nil
+		}
 	}
 	if err != nil {
 		// A lost reply or failed binding does not prove the server is idle.

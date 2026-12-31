@@ -8,6 +8,7 @@ import (
 
 	"github.com/version-1/amida/internal/action"
 	"github.com/version-1/amida/internal/artifact"
+	"github.com/version-1/amida/internal/codex"
 	"github.com/version-1/amida/internal/engine"
 	"github.com/version-1/amida/internal/project"
 	"github.com/version-1/amida/internal/store"
@@ -45,7 +46,8 @@ func (p *runPlan) Publish(s engine.State) (map[string]any, error) {
 	return values(s).Publish(p.Graph.Publish, p.Graph.Output)
 }
 
-func (p *runPlan) Scheduler(service project.Service, key store.RunKey, root workspace.Workspace, restored ...workspace.Workspace) engine.Scheduler {
+func (p *runPlan) Scheduler(service project.Service, app *codex.Supervisor, key store.RunKey, root workspace.Workspace, restored ...workspace.Workspace) engine.Scheduler {
+	var retries sync.Map
 	var mu sync.RWMutex
 	spaces := map[string]workspace.Workspace{root.Path(): root}
 	for _, w := range restored {
@@ -73,6 +75,12 @@ func (p *runPlan) Scheduler(service project.Service, key store.RunKey, root work
 		return child.Path(), nil
 	}
 	execute := func(ctx context.Context, d engine.Dispatch) engine.Response {
+		if d.Node.Agent != nil {
+			mu.RLock()
+			work := spaces[d.Workspace]
+			mu.RUnlock()
+			return executeAgent(ctx, app, service, key, work, d.Node.Agent, d, &retries)
+		}
 		if _, err := service.ForExecution(ctx, key.InstanceID); err != nil {
 			return engine.Response{Result: engine.Result{Error: engine.Permission}}
 		}

@@ -75,6 +75,15 @@ func AddCommands(root *cobra.Command, port *uint16) {
 		parent.AddCommand(cmd)
 		return cmd
 	}
+	add(run, "recovery RUN ATTEMPT", "Show recovery evidence and masked logs", true, func(s *session, a []string) error {
+		return s.recovery(a[0], a[1], "")
+	})
+	add(run, "recover RUN ATTEMPT DECISION", "Choose retry, fail or cancel", true, func(s *session, a []string) error {
+		if a[2] == "" {
+			return errInvalid
+		}
+		return s.recovery(a[0], a[1], a[2])
+	})
 	add(approval, "list", "Show approval requests and available decisions", true, func(s *session, _ []string) error {
 		if err := s.verify(); err != nil {
 			return err
