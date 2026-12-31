@@ -80,6 +80,10 @@ export const answerApprovalBody = zod.object({
   decision: zod.string(),
 });
 
+export const answerApproval202Response = zod.object({
+  status: zod.enum(["recorded"]),
+});
+
 export const answerApprovalDefaultResponse = zod.object({
   code: zod.string().min(1),
   message: zod.string().min(1),

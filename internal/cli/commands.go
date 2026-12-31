@@ -89,10 +89,7 @@ func AddCommands(root *cobra.Command, port *uint16) {
 		if err = s.verify(); err != nil {
 			return err
 		}
-		if err = s.request("POST", "approvals/"+id.String(), api.AnswerApprovalJSONBody{Decision: a[1]}, nil); err != nil {
-			return err
-		}
-		return s.write(map[string]string{"status": "recorded"})
+		return s.display("POST", "approvals/"+id.String(), api.AnswerApprovalJSONBody{Decision: a[1]}, &map[string]string{})
 	})
 	add(project, "register DIR", "Register an existing project on a management daemon", false, func(s *session, a []string) error {
 		path, err := filepath.Abs(a[0])
@@ -231,10 +228,7 @@ func (s *session) request(method, path string, input, dst any) error {
 		return err
 	}
 	defer func() { _ = res.Body.Close() }()
-	if dst == nil && res.StatusCode == http.StatusAccepted {
-		return nil
-	}
-	if dst == nil || json.NewDecoder(res.Body).Decode(dst) != nil {
+	if json.NewDecoder(res.Body).Decode(dst) != nil {
 		return errBadResponse
 	}
 	return nil

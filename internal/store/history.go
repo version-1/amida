@@ -151,6 +151,13 @@ func (s *Store) UpdateRun(ctx context.Context, key RunKey, update RunUpdate) err
 		return errors.New("empty run status")
 	}
 	if update.Attempt != nil {
+		// A Codex approval pauses the worker's budget but leaves its
+		// invocation active. Validate completion against that same attempt.
+		id := update.Attempt.NodeRunID
+		if node := current.State.Nodes[id]; node.Status == WaitingApproval {
+			node.Status = AttemptRunning
+			current.State.Nodes[id] = node
+		}
 		if err := current.applyAttempt(*update.Attempt, update.State); err != nil {
 			return err
 		}
@@ -201,7 +208,7 @@ func (c *Checkpoint) applyAttempt(a Attempt, next RunState) error {
 		c.Attempts[a.NodeRunID] = append(history, a)
 		return nil
 	}
-	if !running || history[last].ID != a.ID || (c.State.Nodes[a.NodeRunID].Status != AttemptRunning && c.State.Nodes[a.NodeRunID].Status != WaitingApproval) {
+	if !running || history[last].ID != a.ID || c.State.Nodes[a.NodeRunID].Status != AttemptRunning {
 		return ErrStaleAttempt
 	}
 	history[last] = a

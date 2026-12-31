@@ -287,6 +287,18 @@ export type AnswerApprovalBody = {
   decision: string;
 };
 
+export type AnswerApproval202Status =
+  (typeof AnswerApproval202Status)[keyof typeof AnswerApproval202Status];
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const AnswerApproval202Status = {
+  recorded: "recorded",
+} as const;
+
+export type AnswerApproval202 = {
+  status: AnswerApproval202Status;
+};
+
 export type PutSecretBody = {
   /**
    * At most 2560 UTF-8 bytes
@@ -437,7 +449,7 @@ export const listApprovals = async (
 };
 
 export type answerApprovalResponse202 = {
-  data: void;
+  data: AnswerApproval202;
   status: 202;
 };
 

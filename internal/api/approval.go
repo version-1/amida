@@ -42,7 +42,7 @@ func (s server) AnswerApproval(w http.ResponseWriter, r *http.Request, id string
 		writeJSON(w, 409, ApiError{Code: "invalid_approval", Message: "Approval or decision unavailable"})
 		return
 	}
-	w.WriteHeader(202)
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "recorded"})
 }
 
 func (s server) StreamApprovals(w http.ResponseWriter, r *http.Request) {

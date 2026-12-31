@@ -50,7 +50,15 @@ paths:
               properties:
                 decision: {type: string}
       responses:
-        '202': {description: Decision recorded. Execution outcome is still unknown.}
+        '202':
+          description: Decision recorded. Execution outcome is still unknown.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [recorded]}
         '409': {description: Approval unavailable or decision not offered}
         default: { $ref: '#/components/responses/Error' }
   /api/v1/codex:
