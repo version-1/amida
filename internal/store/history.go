@@ -34,6 +34,7 @@ type RunState struct {
 }
 
 type NodeState struct {
+	Approvals       int `json:",omitempty"`
 	NodeID          string
 	Status          string
 	Remaining       *time.Duration
@@ -61,6 +62,7 @@ type Attempt struct {
 	Result    json.RawMessage `json:",omitempty"`
 }
 
+const WaitingApproval = "waiting_approval"
 const AttemptRunning = "running"
 
 // Attempts are store-managed. Only the last attempt of a node can finish.
@@ -155,7 +157,7 @@ func (s *Store) UpdateRun(ctx context.Context, key RunKey, update RunUpdate) err
 	}
 	// A state-only update must not bypass the worker ID check.
 	for id, attempts := range current.Attempts {
-		if attempts[len(attempts)-1].Status == AttemptRunning && update.State.Nodes[id].Status != AttemptRunning {
+		if attempts[len(attempts)-1].Status == AttemptRunning && update.State.Nodes[id].Status != AttemptRunning && update.State.Nodes[id].Status != WaitingApproval {
 			return ErrStaleAttempt
 		}
 	}
@@ -199,7 +201,7 @@ func (c *Checkpoint) applyAttempt(a Attempt, next RunState) error {
 		c.Attempts[a.NodeRunID] = append(history, a)
 		return nil
 	}
-	if !running || history[last].ID != a.ID || c.State.Nodes[a.NodeRunID].Status != AttemptRunning {
+	if !running || history[last].ID != a.ID || (c.State.Nodes[a.NodeRunID].Status != AttemptRunning && c.State.Nodes[a.NodeRunID].Status != WaitingApproval) {
 		return ErrStaleAttempt
 	}
 	history[last] = a

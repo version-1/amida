@@ -74,6 +74,9 @@ func Run(ctx context.Context, port uint16, assets fs.FS, out io.Writer, config C
 	access := api.NewAccess(listener.Addr().String(), token, config.Instance)
 
 	app := codex.NewSupervisor()
+	if config.Projects.Store != nil && config.Instance != uuid.Nil {
+		app.Approvals = codex.NewApprovals(config.Projects.Store, mask, 30*time.Minute)
+	}
 	app.Start(ctx)
 	defer func() { result = errors.Join(result, app.Stop()) }()
 

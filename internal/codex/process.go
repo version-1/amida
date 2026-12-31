@@ -57,10 +57,14 @@ func reap(cmd *exec.Cmd) {
 	_ = cmd.Wait()
 }
 
-func connectProcess(ctx context.Context, pipes stdio, generation uint64) (*Transport, Status, error) {
+func connectProcess(ctx context.Context, pipes stdio, generation uint64, b *Approvals) (*Transport, Status, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	t, err := Open(ctx, pipes, generation, generated.ClientInfo{Name: "amida", Version: "1"}, nil, nil)
+	var handlers map[string]Handler
+	if b != nil {
+		handlers = b.handlers()
+	}
+	t, err := Open(ctx, pipes, generation, generated.ClientInfo{Name: "amida", Version: "1"}, handlers, nil)
 	if err != nil {
 		return nil, Status{}, err
 	}

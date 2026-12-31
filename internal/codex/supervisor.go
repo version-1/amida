@@ -9,6 +9,7 @@ import (
 )
 
 type Supervisor struct {
+	Approvals *Approvals
 	sessions  sync.Map // store.SessionKey -> completion channel
 	mu        sync.Mutex
 	status    Status
@@ -148,10 +149,13 @@ func (s *Supervisor) once(ctx context.Context) (healthy bool, unavailable *Statu
 		return false, nil, nil
 	}
 	s.status.Generation++
+	if s.Approvals != nil {
+		s.status.Generation = max(s.status.Generation, uint64(time.Now().UnixMicro()))
+	}
 	generation := s.status.Generation
 	s.mu.Unlock()
 	defer reap(cmd)
-	t, status, err := connectProcess(ctx, pipes, generation)
+	t, status, err := connectProcess(ctx, pipes, generation, s.Approvals)
 	if err != nil {
 		return false, nil, nil
 	}

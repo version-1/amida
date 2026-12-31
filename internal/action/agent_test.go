@@ -27,6 +27,7 @@ func TestAgentServer(t *testing.T) {
 	for scanner.Scan() {
 		var r struct {
 			ID     int
+			Result map[string]string
 			Method string
 			Params map[string]any
 		}
@@ -36,6 +37,12 @@ func TestAgentServer(t *testing.T) {
 		p := r.Params
 		var result any
 		switch r.Method {
+		case "":
+			if r.ID != 77 || r.Result["decision"] != "accept" {
+				os.Exit(11)
+			}
+			fmt.Println(`{"method":"serverRequest/resolved","params":{"requestId":77,"threadId":"th1"}}`)
+			continue
 		case "initialize":
 			result = map[string]string{"userAgent": "fake"}
 		case "initialized":
@@ -87,6 +94,9 @@ func TestAgentServer(t *testing.T) {
 				os.Exit(6)
 			}
 			id := fmt.Sprintf("%s/%s/%s/%s/%d", p["threadId"], p["model"], p["effort"], p["cwd"], turns)
+			if p["cwd"] == "/approval" {
+				fmt.Printf(`{"id":77,"method":"item/commandExecution/requestApproval","params":{"threadId":"th1","turnId":%q,"itemId":"item","command":"echo private-value","availableDecisions":["accept","decline"]}}`+"\n", id)
+			}
 			result = map[string]any{"turn": map[string]string{"id": id}}
 		default:
 			os.Exit(7)
@@ -97,7 +107,7 @@ func TestAgentServer(t *testing.T) {
 	}
 }
 
-func agentServer(t *testing.T) *codex.Supervisor {
+func agentServer(t *testing.T, approvals ...*codex.Approvals) *codex.Supervisor {
 	t.Helper()
 	dir := t.TempDir()
 	exe, err := os.Executable()
@@ -111,6 +121,9 @@ func agentServer(t *testing.T) *codex.Supervisor {
 	t.Setenv("AMIDA_AGENT_EXE", exe)
 	t.Setenv("PATH", dir)
 	s := codex.NewSupervisor()
+	if len(approvals) > 0 {
+		s.Approvals = approvals[0]
+	}
 	t.Cleanup(func() {
 		if err := s.Stop(); err != nil {
 			t.Error(err)
@@ -314,4 +327,12 @@ func TestAgentRejectsInvalidSettings(t *testing.T) {
 	if err := turn.Complete(ctx); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func ApprovalFixture(t *testing.T) (*store.Store, AgentAttempt, *codex.Supervisor) {
+	t.Helper()
+	db, a := agentDB(t)
+	mask := new(project.Mask)
+	mask.Add("private-value")
+	return db, a, agentServer(t, codex.NewApprovals(db, mask, time.Minute))
 }

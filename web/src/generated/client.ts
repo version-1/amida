@@ -5,6 +5,40 @@
  * OpenAPI spec version: 1.0.0
  */
 import { download } from "../download";
+export type ApprovalRecordOperation = { [key: string]: unknown };
+
+export type ApprovalRecordStatus =
+  (typeof ApprovalRecordStatus)[keyof typeof ApprovalRecordStatus];
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const ApprovalRecordStatus = {
+  waiting_approval: "waiting_approval",
+  recorded: "recorded",
+  resolved: "resolved",
+  expired: "expired",
+  disconnected: "disconnected",
+  cancelled: "cancelled",
+} as const;
+
+export interface ApprovalRecord {
+  id: string;
+  instanceId: string;
+  projectId: string;
+  runId: string;
+  nodeId: string;
+  attemptId: string;
+  threadId: string;
+  turnId: string;
+  generation: number;
+  requestId: string;
+  method: string;
+  operation: ApprovalRecordOperation;
+  choices: string[];
+  deadline: string;
+  status: ApprovalRecordStatus;
+  decision: string;
+}
+
 export type CodexStatusState =
   (typeof CodexStatusState)[keyof typeof CodexStatusState];
 
@@ -249,6 +283,10 @@ export type RunSnapshotResponse = Run;
  */
 export type ErrorResponse = ApiError;
 
+export type AnswerApprovalBody = {
+  decision: string;
+};
+
 export type PutSecretBody = {
   /**
    * At most 2560 UTF-8 bytes
@@ -354,6 +392,104 @@ export type HTTPStatusCodes =
   | HTTPStatusCode3xx
   | HTTPStatusCode4xx
   | HTTPStatusCode5xx;
+
+export type listApprovalsResponse200 = {
+  data: ApprovalRecord[];
+  status: 200;
+};
+
+export type listApprovalsResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type listApprovalsResponseSuccess = listApprovalsResponse200 & {
+  headers: Headers;
+};
+export type listApprovalsResponseError = listApprovalsResponseDefault & {
+  headers: Headers;
+};
+
+export type listApprovalsResponse =
+  | listApprovalsResponseSuccess
+  | listApprovalsResponseError;
+
+export const getListApprovalsUrl = () => {
+  return `/api/v1/approvals`;
+};
+
+export const listApprovals = async (
+  options?: RequestInit,
+): Promise<listApprovalsResponse> => {
+  const res = await fetch(getListApprovalsUrl(), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listApprovalsResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listApprovalsResponse;
+};
+
+export type answerApprovalResponse202 = {
+  data: void;
+  status: 202;
+};
+
+export type answerApprovalResponse409 = {
+  data: void;
+  status: 409;
+};
+
+export type answerApprovalResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 202 | 409>;
+};
+
+export type answerApprovalResponseSuccess = answerApprovalResponse202 & {
+  headers: Headers;
+};
+export type answerApprovalResponseError = (
+  | answerApprovalResponse409
+  | answerApprovalResponseDefault
+) & {
+  headers: Headers;
+};
+
+export type answerApprovalResponse =
+  | answerApprovalResponseSuccess
+  | answerApprovalResponseError;
+
+export const getAnswerApprovalUrl = (id: string) => {
+  return `/api/v1/approvals/${id}`;
+};
+
+export const answerApproval = async (
+  id: string,
+  answerApprovalBody: AnswerApprovalBody,
+  options?: RequestInit,
+): Promise<answerApprovalResponse> => {
+  const res = await fetch(getAnswerApprovalUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(answerApprovalBody),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: answerApprovalResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as answerApprovalResponse;
+};
 
 export type getCodexStatusResponse200 = {
   data: CodexStatus;

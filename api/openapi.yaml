@@ -6,6 +6,53 @@ security:
   - LocalToken: []
   - BrowserSession: []
 paths:
+  /api/v1/approvals:
+    get:
+      operationId: listApprovals
+      responses:
+        '200':
+          description: Approval history of the authenticated instance
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/ApprovalRecord'}}
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/approvals/events:
+    get:
+      tags: [sse]
+      operationId: streamApprovals
+      responses:
+        '200':
+          description: Initial and updated approval snapshots
+          content:
+            text/event-stream:
+              schema: {type: array, items: {$ref: '#/components/schemas/ApprovalRecord'}}
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/approvals/{id}:
+    post:
+      operationId: answerApproval
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      security:
+        - LocalToken: []
+        - BrowserSession: []
+          CSRF: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision]
+              properties:
+                decision: {type: string}
+      responses:
+        '202': {description: Decision recorded. Execution outcome is still unknown.}
+        '409': {description: Approval unavailable or decision not offered}
+        default: { $ref: '#/components/responses/Error' }
   /api/v1/codex:
     get:
       operationId: getCodexStatus
@@ -504,6 +551,26 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
   schemas:
+    ApprovalRecord:
+      type: object
+      required: [id, instanceId, projectId, runId, nodeId, attemptId, threadId, turnId, generation, requestId, method, operation, choices, deadline, status, decision]
+      properties:
+        id: {type: string}
+        instanceId: {type: string}
+        projectId: {type: string}
+        runId: {type: string}
+        nodeId: {type: string}
+        attemptId: {type: string}
+        threadId: {type: string}
+        turnId: {type: string}
+        generation: {type: integer, format: int64}
+        requestId: {type: string}
+        method: {type: string}
+        operation: {type: object, additionalProperties: true}
+        choices: {type: array, items: {type: string}}
+        deadline: {type: string, format: date-time}
+        status: {type: string, enum: [waiting_approval, recorded, resolved, expired, disconnected, cancelled]}
+        decision: {type: string}
     CodexStatus:
       type: object
       required: [state, generation, authenticated, requiresAuth, models]

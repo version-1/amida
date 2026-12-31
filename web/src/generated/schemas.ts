@@ -6,6 +6,85 @@
  */
 import * as zod from "zod";
 
+export const listApprovals200ResponseItem = zod.object({
+  id: zod.string(),
+  instanceId: zod.string(),
+  projectId: zod.string(),
+  runId: zod.string(),
+  nodeId: zod.string(),
+  attemptId: zod.string(),
+  threadId: zod.string(),
+  turnId: zod.string(),
+  generation: zod.number(),
+  requestId: zod.string(),
+  method: zod.string(),
+  operation: zod.record(zod.string(), zod.unknown()),
+  choices: zod.array(zod.string()),
+  deadline: zod.string().datetime({}),
+  status: zod.enum([
+    "waiting_approval",
+    "recorded",
+    "resolved",
+    "expired",
+    "disconnected",
+    "cancelled",
+  ]),
+  decision: zod.string(),
+});
+export const listApprovals200Response = zod.array(listApprovals200ResponseItem);
+
+export const listApprovalsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const streamApprovals200ResponseItem = zod.object({
+  id: zod.string(),
+  instanceId: zod.string(),
+  projectId: zod.string(),
+  runId: zod.string(),
+  nodeId: zod.string(),
+  attemptId: zod.string(),
+  threadId: zod.string(),
+  turnId: zod.string(),
+  generation: zod.number(),
+  requestId: zod.string(),
+  method: zod.string(),
+  operation: zod.record(zod.string(), zod.unknown()),
+  choices: zod.array(zod.string()),
+  deadline: zod.string().datetime({}),
+  status: zod.enum([
+    "waiting_approval",
+    "recorded",
+    "resolved",
+    "expired",
+    "disconnected",
+    "cancelled",
+  ]),
+  decision: zod.string(),
+});
+export const streamApprovals200Response = zod.array(
+  streamApprovals200ResponseItem,
+);
+
+export const streamApprovalsDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
+export const answerApprovalParams = zod.object({
+  id: zod.string(),
+});
+
+export const answerApprovalBody = zod.object({
+  decision: zod.string(),
+});
+
+export const answerApprovalDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
 export const getCodexStatus200ResponseGenerationMin = 0;
 
 export const getCodexStatus200Response = zod.object({

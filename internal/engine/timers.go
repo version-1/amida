@@ -74,7 +74,7 @@ func (c *checkpoint) wake(now time.Time, free bool) time.Time {
 		if w.Phase == Ready && free && w.Run.Status == Retrying {
 			consider(w.Run.RetryAt)
 		}
-		if w.Phase == Waiting {
+		if w.Phase == Waiting || c.State.Nodes[w.Run.ID].Status == store.WaitingApproval {
 			if end := c.State.Waits[w.Run.ID].Deadline; end != nil {
 				consider(*end)
 			}
@@ -177,5 +177,20 @@ func (c *checkpoint) workerContext(ctx context.Context, id string) (context.Cont
 	if limit == nil {
 		return context.WithCancel(ctx)
 	}
-	return context.WithDeadline(ctx, c.State.MeasuredAt.Add(*limit))
+	// The scheduler cancels at the measured deadline. A fixed context timer
+	// would keep running during a Codex approval.
+	child, cancel := context.WithCancel(ctx)
+	return workerDeadline{child, c.State.MeasuredAt.Add(*limit)}, cancel
+}
+
+type workerDeadline struct {
+	context.Context
+	end time.Time
+}
+
+func (w workerDeadline) Deadline() (time.Time, bool) {
+	if parent, ok := w.Context.Deadline(); ok && parent.Before(w.end) {
+		return parent, true
+	}
+	return w.end, true
 }

@@ -42,5 +42,9 @@ func (a AgentAttempt) Start(ctx context.Context, server *codex.Supervisor, db *s
 	if err != nil {
 		return nil, err
 	}
+	a.Turn.NodeID = a.NodeRunID
+	if a.Turn.RunID == "" {
+		a.Turn.RunID = a.GraphRunID
+	}
 	return server.StartTurn(ctx, db, key, a.Turn, checkpoint)
 }

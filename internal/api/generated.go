@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
@@ -19,16 +20,26 @@ const (
 	LocalTokenScopes     = "LocalToken.Scopes"
 )
 
+// Defines values for ApprovalRecordStatus.
+const (
+	ApprovalRecordStatusCancelled       ApprovalRecordStatus = "cancelled"
+	ApprovalRecordStatusDisconnected    ApprovalRecordStatus = "disconnected"
+	ApprovalRecordStatusExpired         ApprovalRecordStatus = "expired"
+	ApprovalRecordStatusRecorded        ApprovalRecordStatus = "recorded"
+	ApprovalRecordStatusResolved        ApprovalRecordStatus = "resolved"
+	ApprovalRecordStatusWaitingApproval ApprovalRecordStatus = "waiting_approval"
+)
+
 // Defines values for CodexStatusState.
 const (
-	Backoff      CodexStatusState = "backoff"
-	Disconnected CodexStatusState = "disconnected"
-	Idle         CodexStatusState = "idle"
-	Manual       CodexStatusState = "manual"
-	Ready        CodexStatusState = "ready"
-	Starting     CodexStatusState = "starting"
-	Stopped      CodexStatusState = "stopped"
-	Unavailable  CodexStatusState = "unavailable"
+	CodexStatusStateBackoff      CodexStatusState = "backoff"
+	CodexStatusStateDisconnected CodexStatusState = "disconnected"
+	CodexStatusStateIdle         CodexStatusState = "idle"
+	CodexStatusStateManual       CodexStatusState = "manual"
+	CodexStatusStateReady        CodexStatusState = "ready"
+	CodexStatusStateStarting     CodexStatusState = "starting"
+	CodexStatusStateStopped      CodexStatusState = "stopped"
+	CodexStatusStateUnavailable  CodexStatusState = "unavailable"
 )
 
 // Defines values for FileEntryKind.
@@ -69,6 +80,29 @@ type ApiError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
+
+// ApprovalRecord defines model for ApprovalRecord.
+type ApprovalRecord struct {
+	AttemptId  string                 `json:"attemptId"`
+	Choices    []string               `json:"choices"`
+	Deadline   time.Time              `json:"deadline"`
+	Decision   string                 `json:"decision"`
+	Generation int64                  `json:"generation"`
+	Id         string                 `json:"id"`
+	InstanceId string                 `json:"instanceId"`
+	Method     string                 `json:"method"`
+	NodeId     string                 `json:"nodeId"`
+	Operation  map[string]interface{} `json:"operation"`
+	ProjectId  string                 `json:"projectId"`
+	RequestId  string                 `json:"requestId"`
+	RunId      string                 `json:"runId"`
+	Status     ApprovalRecordStatus   `json:"status"`
+	ThreadId   string                 `json:"threadId"`
+	TurnId     string                 `json:"turnId"`
+}
+
+// ApprovalRecordStatus defines model for ApprovalRecord.Status.
+type ApprovalRecordStatus string
 
 // Artifact defines model for Artifact.
 type Artifact struct {
@@ -244,6 +278,11 @@ type Error = ApiError
 // RunSnapshot defines model for RunSnapshot.
 type RunSnapshot = Run
 
+// AnswerApprovalJSONBody defines parameters for AnswerApproval.
+type AnswerApprovalJSONBody struct {
+	Decision string `json:"decision"`
+}
+
 // GetNavigationParams defines parameters for GetNavigation.
 type GetNavigationParams struct {
 	// Q Search text. Omit to return only unresolved notifications.
@@ -286,6 +325,9 @@ type StartRunJSONBody struct {
 	Version Version                 `json:"version"`
 }
 
+// AnswerApprovalJSONRequestBody defines body for AnswerApproval for application/json ContentType.
+type AnswerApprovalJSONRequestBody AnswerApprovalJSONBody
+
 // CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
 type CreateProjectJSONRequestBody = Directory
 
@@ -312,6 +354,15 @@ type StartRunJSONRequestBody StartRunJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+
+	// (GET /api/v1/approvals)
+	ListApprovals(w http.ResponseWriter, r *http.Request)
+
+	// (GET /api/v1/approvals/events)
+	StreamApprovals(w http.ResponseWriter, r *http.Request)
+
+	// (POST /api/v1/approvals/{id})
+	AnswerApproval(w http.ResponseWriter, r *http.Request, id string)
 
 	// (GET /api/v1/artifacts)
 	ListArtifacts(w http.ResponseWriter, r *http.Request)
@@ -404,6 +455,21 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 
 type Unimplemented struct{}
+
+// (GET /api/v1/approvals)
+func (_ Unimplemented) ListApprovals(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/approvals/events)
+func (_ Unimplemented) StreamApprovals(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/approvals/{id})
+func (_ Unimplemented) AnswerApproval(w http.ResponseWriter, r *http.Request, id string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // (GET /api/v1/artifacts)
 func (_ Unimplemented) ListArtifacts(w http.ResponseWriter, r *http.Request) {
@@ -558,6 +624,85 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListApprovals operation middleware
+func (siw *ServerInterfaceWrapper) ListApprovals(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListApprovals(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamApprovals operation middleware
+func (siw *ServerInterfaceWrapper) StreamApprovals(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamApprovals(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerApproval operation middleware
+func (siw *ServerInterfaceWrapper) AnswerApproval(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, LocalTokenScopes, []string{})
+
+	ctx = context.WithValue(ctx, BrowserSessionScopes, []string{})
+
+	ctx = context.WithValue(ctx, CSRFScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerApproval(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListArtifacts operation middleware
 func (siw *ServerInterfaceWrapper) ListArtifacts(w http.ResponseWriter, r *http.Request) {
@@ -1618,6 +1763,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/approvals", wrapper.ListApprovals)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/approvals/events", wrapper.StreamApprovals)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/approvals/{id}", wrapper.AnswerApproval)
+	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/artifacts", wrapper.ListArtifacts)
 	})
