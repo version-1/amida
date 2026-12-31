@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useStore } from "zustand";
-import { Boxes, FilePlus2, FolderOpen, Keyboard, PanelBottom, PanelLeft, PanelRight, Search, Settings, SlidersHorizontal, X } from "lucide-react";
+import { Boxes, FilePlus2, Keyboard, PanelBottom, PanelLeft, PanelRight, Search, Settings, X } from "lucide-react";
 import { Button } from "../../components/Controls";
 import { Commands, Modal, type Command } from "./Commands";
 import { usePanels } from "./Panels";
@@ -9,6 +9,7 @@ import { createEditor, type DocumentTab } from "./store";
 import s from "./Workbench.module.css";
 import { Projects } from "../project/Projects";
 import type { Profile } from "../project/api";
+import { FolderOpen, SlidersHorizontal } from "lucide-react";
 
 function Editor({ tab, edit }: {
   tab: DocumentTab; edit: (id: string, patch: Partial<Omit<DocumentTab, "id" | "title">>) => void;
@@ -45,7 +46,7 @@ function Editor({ tab, edit }: {
   </>;
 }
 
-export function Workbench({ status, grid, settings, project }: {
+export function Workbench({ status: daemon, grid, settings, project }: {
   status: string; grid: boolean; settings: ReactNode;
   project?: { profile?: Profile; select: (p: Profile) => void; connection: string; panel: ReactNode };
 }) {
@@ -54,9 +55,12 @@ export function Workbench({ status, grid, settings, project }: {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const active = tabs.find(tab => pathname === "/" + tab.id);
-  const [special, setSpecial] = useState<string[]>(project?.profile ? ["Local"] : []);
+  const [special, setSpecial] = useState<string[]>([]);
   const [modal, setModal] = useState<"commands" | DocumentTab>();
   const { pane, toggle, visible, dismiss } = usePanels();
+  useEffect(() => {
+    if (pathname === "/Local") setSpecial(items => items.includes("Local") ? items : [...items, "Local"]);
+  }, [pathname]);
   const open = (id: string) => {
     dismiss();
     navigate("/" + id);
@@ -107,6 +111,11 @@ export function Workbench({ status, grid, settings, project }: {
     setModal(undefined);
   }
   const [channel, setChannel] = useState("Logs");
+  const status = <>
+    <span>{daemon}</span>
+    {project?.profile && <span className={s.instance} title={project.profile.path}>{project.profile.path}</span>}
+    {project && <span>{project.connection}</span>}
+  </>;
   return <div className={s.shell}>
     <header>
       <Boxes /><strong>Amida</strong>
@@ -168,16 +177,13 @@ export function Workbench({ status, grid, settings, project }: {
         {pane("Panel", <>
           <div className={s.row}>{["Logs", "Output", "Problems"].map(name =>
             <button key={name} aria-pressed={name === channel} onClick={() => setChannel(name)}>{name}</button>)}</div>
-          <p>{channel === "Logs" ? "Connection · " + status : "No " + channel.toLowerCase()}</p>
+          <p>{channel === "Logs" ? "Connection · " + daemon : "No " + channel.toLowerCase()}</p>
         </>)}
       </div>
       {pane("Inspector", <><h2>Inspector</h2><p>{active?.selection ?? "Nothing selected"}</p>
         {active && <p>{active.title} · {active.draft.length} characters</p>}</>)}
     </div>
-    <footer><span>{status}</span>
-      {project?.profile && <span className={s.instance} title={project.profile.path}>{project.profile.path}</span>}
-      {project && <span>{project.connection}</span>}
-      {active && <span>{active.x}, {active.y} · {active.zoom}%</span>}</footer>
+    <footer><span>{status}</span>{active && <span>{active.x}, {active.y} · {active.zoom}%</span>}</footer>
     {modal === "commands" ? <Modal title="Command palette" close={() => setModal(undefined)}>
       <Commands commands={commands} execute={execute} />
     </Modal> : modal && <Modal title={"Discard changes to " + modal.title + "?"} close={() => setModal(undefined)}>

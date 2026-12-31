@@ -47,6 +47,7 @@
 .shell kbd { margin-left: auto; font: var(--mono); color: var(--secondary); }
 .shell footer { justify-content: space-between; border-top: var(--line); font-size: 12px; color: var(--secondary); }
 .shell footer span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell footer > span:first-child { display: contents; }
 .instance { flex: 1; text-align: center; direction: rtl; }
 .body, .center { display: flex; position: relative; min-width: 0; }
 .center { flex: 1; flex-direction: column; }
