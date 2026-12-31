@@ -116,7 +116,7 @@ func prepareRun(fixed *workflow.Snapshot, input any) (*runPlan, error) {
 		}
 		p.attempts[n.ID] = action.Attempt{Action: n.Action.Definition, Input: n.Input, InputSchema: inputSchema, OutputSchema: outputSchema}
 		p.exports[n.ID] = n.Artifacts
-		p.Graph.Nodes[n.ID] = engine.Node{Human: human, WaitTimeout: time.Duration(n.Action.Wait), Timeout: time.Duration(n.Timeout), ActionTimeout: time.Duration(n.Action.Timeout), Output: outputSchema, Retry: n.Retry, Required: n.Required, OnFailure: n.OnFailure}
+		p.Graph.Nodes[n.ID] = engine.Node{Human: human, Input: n.Input, InputSchema: inputSchema, WaitTimeout: time.Duration(n.Action.Wait), Timeout: time.Duration(n.Timeout), ActionTimeout: time.Duration(n.Action.Timeout), Output: outputSchema, Retry: n.Retry, Required: n.Required, OnFailure: n.OnFailure}
 		if n.Join != nil {
 			p.Graph.Joins[n.ID] = *n.Join
 		}

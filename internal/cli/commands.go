@@ -131,6 +131,16 @@ func AddCommands(root *cobra.Command, port *uint16) {
 			return outcome(r.Status)
 		})
 	}
+	human := &cobra.Command{Use: "human", Short: "List and respond to approval requests"}
+	root.AddCommand(human)
+	add(human, "list RUN", "List pending approvals", true, func(s *session, args []string) error {
+		return s.human(args, false)
+	})
+	for _, verb := range []string{"approve", "reject"} {
+		add(human, verb+" RUN REQUEST", "Respond to an approval request", true, func(s *session, args []string) error {
+			return s.human(args, verb == "approve")
+		})
+	}
 	add(artifact, "list", "List artifact IDs and their run IDs", true, func(s *session, _ []string) error {
 		if err := s.verify(); err != nil {
 			return err
@@ -211,6 +221,12 @@ func (s *session) request(method, path string, input, dst any) error {
 		return err
 	}
 	defer func() { _ = res.Body.Close() }()
+	if dst == nil {
+		if res.StatusCode != http.StatusNoContent {
+			return errBadResponse
+		}
+		return nil
+	}
 	if json.NewDecoder(res.Body).Decode(dst) != nil {
 		return errBadResponse
 	}

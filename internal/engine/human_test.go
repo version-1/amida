@@ -127,12 +127,19 @@ func TestHumanInvalidOutputAndConcurrentReplies(t *testing.T) {
 	})
 }
 
-func TestInvalidHumanPrompt(t *testing.T) {
-	s, _ := persistentScheduler(t, Graph{Nodes: map[string]Node{"start": {Human: &action.Human{Prompt: "  "}}}})
-	s.Execute = func(context.Context, Dispatch) Response { panic("unexpected worker") }
-	checkScheduler(t, s.Run(t.Context(), nil))
-	g := savedGraph(t, s)
-	if g.Outcome() != Failed || g.State.Run.Attempts[0].Error != Validation || len(snapshot(t, *s).State.Waits) != 0 {
-		t.Fatal(g)
+func TestInvalidHumanRequest(t *testing.T) {
+	schema, err := workflow.CompileSchema(map[string]any{"required": []any{"topic"}})
+	checkScheduler(t, err)
+	for _, n := range []Node{
+		{Human: &action.Human{Prompt: "  "}},
+		{Human: &action.Human{Prompt: "Approve?"}, InputSchema: schema},
+	} {
+		s, _ := persistentScheduler(t, Graph{Nodes: map[string]Node{"start": n}})
+		s.Execute = func(context.Context, Dispatch) Response { panic("unexpected worker") }
+		checkScheduler(t, s.Run(t.Context(), nil))
+		g := savedGraph(t, s)
+		if g.Outcome() != Failed || g.State.Run.Attempts[0].Error != Validation || len(snapshot(t, *s).State.Waits) != 0 {
+			t.Fatal(g)
+		}
 	}
 }

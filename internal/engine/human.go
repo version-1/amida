@@ -98,7 +98,8 @@ func (s Scheduler) HumanRequests(ctx context.Context) ([]HumanRequest, error) {
 // Creating the prompt has no external side effects.
 func (s Scheduler) humanWait(c *checkpoint) Notification {
 	for _, w := range c.current().Pending {
-		h := s.Graph.Nodes[w.Run.NodeID].Human
+		node := s.Graph.Nodes[w.Run.NodeID]
+		h := node.Human
 		if h == nil || (w.Phase != Running && w.Phase != Cancelling) {
 			continue
 		}
@@ -106,7 +107,13 @@ func (s Scheduler) humanWait(c *checkpoint) Notification {
 		if w.Phase == Cancelling {
 			return n
 		}
-		if h.Validate() != nil {
+		state := c.current().State
+		values, err := workflow.NewValues(state.GraphRunID, state.Input, s.Graph.Input, state.Successes)
+		if err == nil {
+			// A Human prompt is static. Never resolve or persist secrets for display.
+			_, err = values.NodeInput(node.Input, node.InputSchema, nil)
+		}
+		if err != nil || h.Validate() != nil {
 			n.Result.Error = Validation
 		} else {
 			data, _ := json.Marshal(h)

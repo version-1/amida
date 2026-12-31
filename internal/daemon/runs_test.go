@@ -318,6 +318,7 @@ root:
 		t.Fatal(items)
 	}
 	first := items[0]
+	request(h, "POST", url+"/approvals/"+first.RequestId.String(), `{"approved":null}`, 400, nil)
 	request(foreign, "POST", url+"/approvals/"+first.RequestId.String(), `{"approved":true}`, 404, nil)
 	h.stop()
 	if err = db.Close(); err != nil {
