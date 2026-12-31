@@ -105,7 +105,10 @@ func TestRecovery(t *testing.T) {
 			retest := fixed.State
 			retest.Run = Run{ID: "again", Destination: fixed.Next[0]}
 			done := Decide(Node{}, retest, Result{Error: tc.class})
-			if (done.State.Failures["r"].RecoveredBy == "again") != tc.recovered || done.State.Failures["earlier"].RecoveredBy != "" || !done.State.HasFailure() || retest.Failures["r"].RecoveredBy != "" {
+			if earlier, ok := done.State.Failures["earlier"]; !ok || earlier != s.Failures["earlier"] {
+				t.Fatalf("previous failure changed or disappeared: %+v", done.State.Failures)
+			}
+			if (done.State.Failures["r"].RecoveredBy == "again") != tc.recovered || !done.State.HasFailure() || retest.Failures["r"].RecoveredBy != "" {
 				t.Fatalf("%+v", done)
 			}
 			if tc.recovered {
