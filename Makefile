@@ -30,6 +30,11 @@ check-store:
 	trap 'rm -rf "$$dir"' EXIT; \
 	mkdir -p "$$dir/internal/store"; \
 	cp -R sqlc.yaml migrations "$$dir/"; \
-	cp internal/store/queries.sql "$$dir/internal/store/"; \
+	cp internal/store/queries.sql internal/store/profiles.sql "$$dir/internal/store/"; \
 	$(MAKE) -C "$$dir" -f "$(CURDIR)/Makefile" generate-store; \
 	diff -ru internal/store/internal/db "$$dir/internal/store/internal/db"
+
+.PHONY: generate-projects
+generate-projects: install
+	go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.5.1 -package projectapi -generate types,chi-server -o internal/api/projectapi/generated.go api/openapi.yaml
+	cd web && bun run orval --config orval.projects.ts && bun run prettier --write src/generated/project*.ts

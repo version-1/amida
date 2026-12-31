@@ -8,6 +8,10 @@ type Instance struct {
 	ID        string
 	ProjectID string
 	Path      string
+	Trusted   int64
+	Model     string
+	Effort    string
+	Opened    int64
 }
 
 type Project struct {

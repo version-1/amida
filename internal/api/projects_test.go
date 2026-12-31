@@ -1,0 +1,73 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	wire "github.com/version-1/amida/internal/api/projectapi"
+	"github.com/version-1/amida/internal/project"
+	"github.com/version-1/amida/internal/store"
+)
+
+func TestProjects(t *testing.T) {
+	db, err := store.Open(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	service := project.Service{Store: db}
+	handler := Projects(service, nil)
+	call := func(method, path, body string, status int) string {
+		t.Helper()
+		req := httptest.NewRequest(method, "/api/v1/projects"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != status || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+	body := fmt.Sprintf(`{"path":%q}`, t.TempDir())
+	call("POST", "", body, 403)
+	var permitted uuid.UUID
+	handler = Projects(service, func(_ *http.Request, id uuid.UUID) bool { return id == permitted })
+	call("POST", "", body, 200)
+	call("POST", "", body, 409)
+	var p wire.Profile
+	if err = json.Unmarshal([]byte(call("POST", "/register", body, 200)), &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.InstanceId == uuid.Nil || p.Trusted {
+		t.Fatal(p)
+	}
+	prefix := "/" + p.InstanceId.String()
+	call("PUT", prefix+"/trust", `{"trusted":true}`, 403)
+	permitted = p.InstanceId
+	call("GET", "", "", 403)
+	call("POST", prefix+"/reopen", "", 200)
+	for _, bad := range []string{`{}`, `{"trusted":null}`, `{"trusted":true,"model":"x"}`, `{"trusted":true} {}`} {
+		call("PUT", prefix+"/trust", bad, 400)
+	}
+	call("PUT", prefix+"/settings", `{"model":"example","effort":"extra"}`, 400)
+	call("PUT", prefix+"/settings", `{"model":"example","effort":"medium"}`, 200)
+	if _, err = service.ForExecution(t.Context(), permitted); err != project.ErrUntrusted {
+		t.Fatal(err)
+	}
+	call("PUT", prefix+"/trust", `{"trusted":true}`, 200)
+	got, err := service.ForExecution(t.Context(), permitted)
+	if err != nil || got.Model != "example" || got.Effort != "medium" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	call("PUT", prefix+"/trust", `{"trusted":false}`, 200)
+	permitted = uuid.Nil
+	var list []wire.Profile
+	if err = json.Unmarshal([]byte(call("GET", "", "", 200)), &list); err != nil || len(list) != 1 || list[0].Trusted {
+		t.Fatalf("%+v %v", list, err)
+	}
+}
