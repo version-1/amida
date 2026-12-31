@@ -1,0 +1,23 @@
+{
+  "name": "loop",
+  "root": {
+    "input": {},
+    "output": { "type": "object" },
+    "publish": {
+      "first": "${nodes.ask[1].output}",
+      "last": "${nodes.ask[latest].output}",
+      "answers": "${nodes.ask[all].output.approved}"
+    },
+    "start": "ask",
+    "max_node_runs": 5,
+    "nodes": [
+      { "id": "ask", "action": { "type": "human", "prompt": "Ready?" } }
+    ],
+    "edges": [
+      {
+        "from": "ask", "to": "ask",
+        "condition": { "ref": "${nodes.ask[latest].output.approved}", "op": "ne", "value": true }
+      }
+    ]
+  }
+}
