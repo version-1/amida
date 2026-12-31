@@ -4,10 +4,12 @@ import (
 	"context"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/spf13/cobra"
 	"github.com/version-1/amida/internal/daemon"
+	"github.com/version-1/amida/internal/store"
 	"github.com/version-1/amida/web"
 )
 
@@ -31,6 +33,15 @@ func run() error {
 			if err != nil {
 				return err
 			}
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return err
+			}
+			registry, err := store.Open(cmd.Context(), filepath.Join(home, ".amida"))
+			if err != nil {
+				return err
+			}
+			defer registry.Close()
 			return daemon.Run(cmd.Context(), port, assets, cmd.OutOrStdout())
 		},
 	}
