@@ -43,3 +43,30 @@ func (q *Queries) InstanceByPath(ctx context.Context, path string) (Instance, er
 	err := row.Scan(&i.ID, &i.ProjectID, &i.Path)
 	return i, err
 }
+
+const instancePaths = `-- name: InstancePaths :many
+SELECT path FROM instances
+`
+
+func (q *Queries) InstancePaths(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, instancePaths)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, err
+		}
+		items = append(items, path)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

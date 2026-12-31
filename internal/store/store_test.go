@@ -107,6 +107,43 @@ func TestRegistration(t *testing.T) {
 	}
 }
 
+func TestDirectoryAliases(t *testing.T) {
+	s := openStore(t, t.TempDir())
+	root := t.TempDir()
+	path := filepath.Join(root, "work")
+	child := filepath.Join(path, "child")
+	if err := os.MkdirAll(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(child, link); err != nil {
+		t.Fatal(err)
+	}
+	want, err := s.Register(t.Context(), projectID(t), link+string(os.PathSeparator)+"..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	upper := filepath.Join(root, "WORK")
+	if err := os.Mkdir(upper, 0700); err == nil {
+		if _, err := s.Register(t.Context(), projectID(t), upper); err != nil {
+			t.Fatal(err)
+		}
+	} else if !os.IsExist(err) {
+		t.Fatal(err)
+	} else if _, err := s.Register(t.Context(), projectID(t), upper); err == nil {
+		t.Fatal("accepted case alias")
+	} else {
+		got, err := s.InstanceByPath(t.Context(), upper)
+		if err != nil || got != want {
+			t.Fatalf("case alias: %+v, %v, want %+v", got, err, want)
+		}
+	}
+	got, err := s.InstanceByPath(t.Context(), path)
+	if err != nil || got != want {
+		t.Fatalf("link parent: %+v, %v, want %+v", got, err, want)
+	}
+}
+
 func TestFailedMigrationRollsBack(t *testing.T) {
 	dir, path := t.TempDir(), t.TempDir()
 	var want Instance
