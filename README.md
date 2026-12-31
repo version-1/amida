@@ -48,17 +48,17 @@ If `~/.local/bin` is missing from your `PATH`, run `export PATH="$HOME/.local/bi
 In **terminal 1**, create an empty directory and start the project manager.
 
 ```sh
-mkdir "$HOME/amida-demo"
-cd "$HOME/amida-demo"
-pwd -P
+mkdir "$HOME/amida-demo" && cd "$HOME/amida-demo" &&
 amida --manage-projects
 ```
 
-Open the URL printed by Amida (default [http://127.0.0.1:8080](http://127.0.0.1:8080)). Select **Create project**, paste the absolute path printed by `pwd -P` into **Local directory**, and select **Create**. Amida writes `.amida/project.yaml`.
-
-In **terminal 2**, list the registered projects.
+In **terminal 2**, create and register the demo project. Use the fixed UUID below only for this example.
 
 ```sh
+cd "$HOME/amida-demo" &&
+mkdir .amida &&
+printf '%s\n' 'id: 01952754-03ad-772d-9dd7-41337c36f397' > .amida/project.yaml
+amida project register "$(pwd -P)"
 amida project list
 ```
 

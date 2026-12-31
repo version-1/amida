@@ -48,17 +48,17 @@ install -m 755 ./bin/amida "$HOME/.local/bin/amida"
 **ターミナル 1** で空のディレクトリを作り、プロジェクト管理画面を起動します。
 
 ```sh
-mkdir "$HOME/amida-demo"
-cd "$HOME/amida-demo"
-pwd -P
+mkdir "$HOME/amida-demo" && cd "$HOME/amida-demo" &&
 amida --manage-projects
 ```
 
-Amida が表示した URL（既定は [http://127.0.0.1:8080](http://127.0.0.1:8080)）をブラウザーで開きます。**Create project** を選び、**Local directory** に `pwd -P` で表示された絶対パスを貼り付けます。**Create** を押すと `.amida/project.yaml` が作成されます。
-
-**ターミナル 2** で登録済みのプロジェクトを確認します。
+**ターミナル 2** でデモ専用のプロジェクト定義を作成し、登録します。以下の固定 UUID はこの例でのみ使います。
 
 ```sh
+cd "$HOME/amida-demo" &&
+mkdir .amida &&
+printf '%s\n' 'id: 01952754-03ad-772d-9dd7-41337c36f397' > .amida/project.yaml
+amida project register "$(pwd -P)"
 amida project list
 ```
 
