@@ -121,9 +121,9 @@ export function Requests({ run, project, csrf, live, source }: Props) {
         </button>
       ))}
       {!selected && (
-        <span role="status">
+        <output>
           {message || (!fresh && !busy ? "Checking pending requests…" : "")}
-        </span>
+        </output>
       )}
       {selected && (
         <Dialog
@@ -179,7 +179,8 @@ function Dialog({
     if (!enabled || !stopped) confirm(false);
   }, [enabled, stopped]);
   useEffect(() => {
-    const dialog = ref.current!;
+    const dialog = ref.current;
+    if (!dialog) return;
     const back = focus.current;
     dialog.showModal();
     return () => {
@@ -285,7 +286,7 @@ function Dialog({
           </form>
         )}
       </fieldset>
-      <span role="status">{message}</span>
+      <output>{message}</output>
     </dialog>
   );
 }
