@@ -1,7 +1,8 @@
+import { Navigation, RunNotice } from "../navigation/Navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useStore } from "zustand";
-import { Boxes, FilePlus2, Keyboard, PanelBottom, PanelLeft, PanelRight, Search, Settings, X } from "lucide-react";
+import { Bell, Boxes, FilePlus2, Keyboard, PanelBottom, PanelLeft, PanelRight, Search, Settings, X } from "lucide-react";
 import { Button } from "../../components/Controls";
 import { Commands, Modal, type Command } from "./Commands";
 import { usePanels } from "./Panels";
@@ -35,11 +36,14 @@ function Editor({ tab, edit }: {
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") edit(id, { x: x + (e.key === "ArrowLeft" ? -10 : 10) });
         if (e.key === "ArrowUp" || e.key === "ArrowDown") edit(id, { y: y + (e.key === "ArrowUp" ? -10 : 10) });
       }}>
-      <label style={{ transform: "translate(" + x + "px," + y + "px) scale(" + zoom / 100 + ")" }}>
+      <div className={s.document} style={{ transform: "translate(" + x + "px," + y + "px) scale(" + zoom / 100 + ")" }}>
         {tab.title}
-        <textarea aria-label="Draft" placeholder="Add a workflow description…" value={tab.draft}
-          onChange={e => edit(id, { draft: e.target.value })} />
-      </label>
+        {tab.target && <small>{tab.target.id} · {tab.target.instance}</small>}
+        {tab.target?.kind === "Run" || tab.target?.kind === "Artifact" ?
+          (tab.target.notice && <RunNotice target={tab.target} />) :
+          <textarea aria-label="Draft" placeholder="Add a workflow description…" value={tab.draft}
+          onChange={e => edit(id, { draft: e.target.value })} />}
+      </div>
     </section>
   </>;
 }
@@ -48,12 +52,12 @@ export function Workbench({ status, grid, settings }: {
   status: string; grid: boolean; settings: ReactNode;
 }) {
   const [store] = useState(createEditor);
-  const { tabs, create, edit, remove } = useStore(store);
+  const { tabs, create, visit, edit, remove } = useStore(store);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const active = tabs.find(tab => pathname === "/" + tab.id);
   const [special, setSpecial] = useState<string[]>([]);
-  const [modal, setModal] = useState<"commands" | DocumentTab>();
+  const [modal, setModal] = useState<"commands" | "Global search" | "Notifications" | DocumentTab>();
   const { pane, toggle, visible, dismiss } = usePanels();
   const open = (id: string) => {
     dismiss();
@@ -110,6 +114,8 @@ export function Workbench({ status, grid, settings }: {
       <Boxes /><strong>Amida</strong>
       <button type="button" aria-label="General settings" title="General settings" onClick={() => openTool("Settings")}><Settings /><span className={s.sr}>General settings</span></button>
       <button type="button" className={s.search} onClick={() => setModal("commands")}><Search /> Commands <kbd>Ctrl K</kbd></button>
+      <button type="button" aria-label="Global search" onClick={() => setModal("Global search")}><Search /></button>
+      <button type="button" aria-label="Notifications" onClick={() => setModal("Notifications")}><Bell /></button>
       <button type="button" aria-label="Toggle panel" aria-expanded={visible("Panel")} onClick={() => toggle("Panel")}><PanelBottom /></button>
       <button type="button" aria-label="Toggle inspector" aria-expanded={visible("Inspector")} onClick={() => toggle("Inspector")}><PanelRight /></button>
     </header>
@@ -159,9 +165,11 @@ export function Workbench({ status, grid, settings }: {
         {active && <p>{active.title} · {active.draft.length} characters</p>}</>)}
     </div>
     <footer><span>{status}</span>{active && <span>{active.x}, {active.y} · {active.zoom}%</span>}</footer>
+    <Navigation show={modal === "Global search" || modal === "Notifications" ? modal : undefined}
+      close={() => setModal(undefined)} open={target => { setModal(undefined); open(visit(target)); }} />
     {modal === "commands" ? <Modal title="Command palette" close={() => setModal(undefined)}>
       <Commands commands={commands} execute={execute} />
-    </Modal> : modal && <Modal title={"Discard changes to " + modal.title + "?"} close={() => setModal(undefined)}>
+    </Modal> : typeof modal === "object" && <Modal title={"Discard changes to " + modal.title + "?"} close={() => setModal(undefined)}>
       <p>Your unsaved draft will be lost.</p>
       <div className={s.row}><Button onClick={() => setModal(undefined)}>Cancel</Button>
         <Button primary onClick={() => close(modal.id)}>Discard</Button></div>

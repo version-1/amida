@@ -4,6 +4,36 @@
  * Amida API
  * OpenAPI spec version: 1.0.0
  */
+export type NavigationTargetKind =
+  (typeof NavigationTargetKind)[keyof typeof NavigationTargetKind];
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const NavigationTargetKind = {
+  Workflow: "Workflow",
+  Graph: "Graph",
+  Run: "Run",
+  Artifact: "Artifact",
+} as const;
+
+export type NavigationTargetNotice =
+  (typeof NavigationTargetNotice)[keyof typeof NavigationTargetNotice];
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const NavigationTargetNotice = {
+  Approval: "Approval",
+  Failed: "Failed",
+} as const;
+
+export interface NavigationTarget {
+  kind: NavigationTargetKind;
+  /** @minLength 1 */
+  id: string;
+  /** @minLength 1 */
+  name: string;
+  notice?: NavigationTargetNotice;
+  approvalId?: string;
+}
+
 /**
  * @pattern ^[A-Za-z0-9_-]+$
  */
@@ -120,6 +150,13 @@ export type RunSnapshotResponse = Run;
  */
 export type ErrorResponse = ApiError;
 
+export type GetNavigationParams = {
+  /**
+   * Search text. Omit to return only unresolved notifications.
+   */
+  q?: string;
+};
+
 export type GetHealth200Status =
   (typeof GetHealth200Status)[keyof typeof GetHealth200Status];
 
@@ -180,6 +217,66 @@ export type HTTPStatusCodes =
   | HTTPStatusCode3xx
   | HTTPStatusCode4xx
   | HTTPStatusCode5xx;
+
+export type getNavigationResponse200 = {
+  data: NavigationTarget[];
+  status: 200;
+};
+
+export type getNavigationResponseDefault = {
+  data: ErrorResponse;
+  status: Exclude<HTTPStatusCodes, 200>;
+};
+
+export type getNavigationResponseSuccess = getNavigationResponse200 & {
+  headers: Headers;
+};
+export type getNavigationResponseError = getNavigationResponseDefault & {
+  headers: Headers;
+};
+
+export type getNavigationResponse =
+  | getNavigationResponseSuccess
+  | getNavigationResponseError;
+
+export const getGetNavigationUrl = (
+  instance: string,
+  params?: GetNavigationParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v1/navigation/${instance}?${stringifiedParams}`
+    : `/api/v1/navigation/${instance}`;
+};
+
+export const getNavigation = async (
+  instance: string,
+  params?: GetNavigationParams,
+  options?: RequestInit,
+): Promise<getNavigationResponse> => {
+  const res = await fetch(getGetNavigationUrl(instance, params), {
+    ...options,
+    method: "GET",
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getNavigationResponse["data"] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getNavigationResponse;
+};
 
 export type recentProjectsResponse200 = {
   data: Profile[];

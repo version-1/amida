@@ -6,6 +6,31 @@
  */
 import * as zod from "zod";
 
+export const getNavigationParams = zod.object({
+  instance: zod.string().uuid(),
+});
+
+export const getNavigationQueryParams = zod.object({
+  q: zod
+    .string()
+    .optional()
+    .describe("Search text. Omit to return only unresolved notifications."),
+});
+
+export const getNavigation200ResponseItem = zod.object({
+  kind: zod.enum(["Workflow", "Graph", "Run", "Artifact"]),
+  id: zod.string().min(1),
+  name: zod.string().min(1),
+  notice: zod.enum(["Approval", "Failed"]).optional(),
+  approvalId: zod.string().optional(),
+});
+export const getNavigation200Response = zod.array(getNavigation200ResponseItem);
+
+export const getNavigationDefaultResponse = zod.object({
+  code: zod.string().min(1),
+  message: zod.string().min(1),
+});
+
 export const recentProjects200ResponseItem = zod.object({
   projectId: zod.string().uuid(),
   instanceId: zod.string().uuid(),
