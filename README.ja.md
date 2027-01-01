@@ -20,21 +20,43 @@ Amida は、シェルコマンド、Codex による作業、人の判断を組�
 
 以下のいずれかの方法で `~/.local/bin` に `amida` をインストールします。バイナリにはブラウザー用の UI が含まれます。Agent Action を使う場合に限り、別途 Codex CLI が必要です。
 
-### Linux x86-64
+### Amida v0.1.0 をインストールする
 
-[Verify Amida](https://github.com/version-1/amida/actions/workflows/verify.yml) で `main` への push が成功した実行を開き、**Artifacts** から `amida-release-linux-amd64` をダウンロードします。開発版は `develop` の `amida-development-linux-amd64` です。アーカイブを展開し、展開先で次を実行します。
+[GitHub Releases](https://github.com/version-1/amida/releases/tag/v0.1.0) から、OS と CPU に合うファイルをダウンロードします。以下の例では、空のディレクトリでアーカイブとチェックサムを取得し、検証してからインストールします。
 
 ```sh
-mkdir -p "$HOME/.local/bin"
-install -m 755 ./amida "$HOME/.local/bin/amida"
+(
+  set -e
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) platform=darwin-arm64 ;;
+    Darwin-x86_64) platform=darwin-amd64 ;;
+    Linux-aarch64) platform=linux-arm64 ;;
+    Linux-x86_64) platform=linux-amd64 ;;
+    *) echo "Unsupported platform" >&2; exit 1 ;;
+  esac
+  url=https://github.com/version-1/amida/releases/download/v0.1.0
+  archive="amida-v0.1.0-$platform.tar.gz"
+  curl -fLO "$url/$archive"
+  curl -fLO "$url/SHA256SUMS"
+  if command -v sha256sum >/dev/null; then
+    grep -F "  $archive" SHA256SUMS | sha256sum -c -
+  else
+    grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
+  fi
+  tar -xzf "$archive" amida
+  mkdir -p "$HOME/.local/bin"
+  install -m 755 ./amida "$HOME/.local/bin/amida"
+)
 ```
 
-### macOS などでソースからビルドする
+### develop ブランチからビルドする
 
-macOS で Git と Make が未導入の場合は `xcode-select --install` を実行します。Go、Bun、Node.js は [.tool-versions](.tool-versions) に記載のバージョンを用意してください。
+Git と Make を用意します。macOS では `xcode-select --install` でインストールできます。Go、Bun、Node.js はクローンしたディレクトリの `.tool-versions` に記載されたバージョンを使ってください。
+
+GitHub に `develop` がある場合は、次の手順で取得します。未公開の場合は、既存のクローンで `git switch develop` を実行し、`make build` から始めてください。
 
 ```sh
-git clone --branch main https://github.com/version-1/amida.git
+git clone --branch develop https://github.com/version-1/amida.git
 cd amida
 make build
 mkdir -p "$HOME/.local/bin"
