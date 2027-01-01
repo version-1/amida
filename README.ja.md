@@ -20,21 +20,23 @@ Amida は、シェルコマンド、Codex による作業、人の判断を組�
 
 以下のいずれかの方法で `~/.local/bin` に `amida` をインストールします。バイナリにはブラウザー用の UI が含まれます。Agent Action を使う場合に限り、別途 Codex CLI が必要です。
 
-### Linux x86-64
+### Amida v0.1.0 をインストールする
 
-[Verify Amida](https://github.com/version-1/amida/actions/workflows/verify.yml) で `main` への push が成功した実行を開き、**Artifacts** から `amida-release-linux-amd64` をダウンロードします。開発版は `develop` の `amida-development-linux-amd64` です。アーカイブを展開し、展開先で次を実行します。
+[リリース](https://github.com/version-1/amida/releases/tag/v0.1.0) から [インストールスクリプト](install.sh) を取得して実行します。macOS と Linux の arm64・x86-64 に対応しています。スクリプトは OS と CPU に合うバイナリを選び、SHA-256 を検証してから `~/.local/bin/amida` に配置します。既存のバイナリは置き換わります。
 
 ```sh
-mkdir -p "$HOME/.local/bin"
-install -m 755 ./amida "$HOME/.local/bin/amida"
+curl -fsSL https://github.com/version-1/amida/releases/download/v0.1.0/install.sh -o install.sh &&
+  sh install.sh
 ```
 
-### macOS などでソースからビルドする
+### develop ブランチからビルドする
 
-macOS で Git と Make が未導入の場合は `xcode-select --install` を実行します。Go、Bun、Node.js は [.tool-versions](.tool-versions) に記載のバージョンを用意してください。
+Git と Make を用意します。macOS では `xcode-select --install` でインストールできます。Go、Bun、Node.js はクローンしたディレクトリの `.tool-versions` に記載されたバージョンを使ってください。
+
+GitHub に `develop` がある場合は、次の手順で取得します。未公開でもローカルに `develop` がある場合は、そのクローンで `git switch develop` を実行し、`make build` から始めてください。
 
 ```sh
-git clone --branch main https://github.com/version-1/amida.git
+git clone --branch develop https://github.com/version-1/amida.git
 cd amida
 make build
 mkdir -p "$HOME/.local/bin"

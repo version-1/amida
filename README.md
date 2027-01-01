@@ -20,21 +20,23 @@ Amida is a local workflow tool that connects shell commands, Codex agents, and h
 
 Choose one method. Both install `amida` in `~/.local/bin`. The binary includes the web UI. Only Agent Actions require Codex CLI.
 
-### Linux x86-64
+### Install Amida v0.1.0
 
-Open a successful push to `main` in [Verify Amida](https://github.com/version-1/amida/actions/workflows/verify.yml) and download `amida-release-linux-amd64` from **Artifacts**. For a development build, use `amida-development-linux-amd64` from `develop`. Extract the archive and run these commands in the extracted directory.
+Download and run the [installer](install.sh) from [GitHub Releases](https://github.com/version-1/amida/releases/tag/v0.1.0). It selects the macOS or Linux binary for arm64 or x86-64, verifies its SHA-256 checksum, and replaces any existing binary at `~/.local/bin/amida`.
 
 ```sh
-mkdir -p "$HOME/.local/bin"
-install -m 755 ./amida "$HOME/.local/bin/amida"
+curl -fsSL https://github.com/version-1/amida/releases/download/v0.1.0/install.sh -o install.sh &&
+  sh install.sh
 ```
 
-### macOS and other source builds
+### Build from the develop branch
 
-On macOS, run `xcode-select --install` if you need Git and Make. Install the versions of Go, Bun, and Node.js listed in [.tool-versions](.tool-versions).
+Install Git and Make. On macOS, you can use `xcode-select --install`. Use the Go, Bun, and Node.js versions listed in `.tool-versions` in your clone.
+
+If GitHub lists a `develop` branch, clone it as shown below. If it is unpublished and you have a local `develop` branch, run `git switch develop` in your existing clone and start at `make build`.
 
 ```sh
-git clone --branch main https://github.com/version-1/amida.git
+git clone --branch develop https://github.com/version-1/amida.git
 cd amida
 make build
 mkdir -p "$HOME/.local/bin"
