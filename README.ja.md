@@ -22,31 +22,11 @@ Amida は、シェルコマンド、Codex による作業、人の判断を組�
 
 ### Amida v0.1.0 をインストールする
 
-[GitHub Releases](https://github.com/version-1/amida/releases/tag/v0.1.0) から、OS と CPU に合うファイルをダウンロードします。以下の例では、空のディレクトリでアーカイブとチェックサムを取得し、検証してからインストールします。
+[リリース](https://github.com/version-1/amida/releases/tag/v0.1.0) から [インストールスクリプト](install.sh) を取得して実行します。macOS と Linux の arm64・x86-64 に対応しています。スクリプトは OS と CPU に合うバイナリを選び、SHA-256 を検証してから `~/.local/bin/amida` に配置します。既存のバイナリは置き換わります。
 
 ```sh
-(
-  set -e
-  case "$(uname -s)-$(uname -m)" in
-    Darwin-arm64) platform=darwin-arm64 ;;
-    Darwin-x86_64) platform=darwin-amd64 ;;
-    Linux-aarch64) platform=linux-arm64 ;;
-    Linux-x86_64) platform=linux-amd64 ;;
-    *) echo "Unsupported platform" >&2; exit 1 ;;
-  esac
-  url=https://github.com/version-1/amida/releases/download/v0.1.0
-  archive="amida-v0.1.0-$platform.tar.gz"
-  curl -fLO "$url/$archive"
-  curl -fLO "$url/SHA256SUMS"
-  if command -v sha256sum >/dev/null; then
-    grep -F "  $archive" SHA256SUMS | sha256sum -c -
-  else
-    grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
-  fi
-  tar -xzf "$archive" amida
-  mkdir -p "$HOME/.local/bin"
-  install -m 755 ./amida "$HOME/.local/bin/amida"
-)
+curl -fsSL https://github.com/version-1/amida/releases/download/v0.1.0/install.sh -o install.sh &&
+  sh install.sh
 ```
 
 ### develop ブランチからビルドする
