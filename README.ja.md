@@ -53,7 +53,7 @@ Amida は、シェルコマンド、Codex による作業、人の判断を組�
 
 Git と Make を用意します。macOS では `xcode-select --install` でインストールできます。Go、Bun、Node.js はクローンしたディレクトリの `.tool-versions` に記載されたバージョンを使ってください。
 
-GitHub に `develop` がある場合は、次の手順で取得します。未公開の場合は、既存のクローンで `git switch develop` を実行し、`make build` から始めてください。
+GitHub に `develop` がある場合は、次の手順で取得します。未公開でもローカルに `develop` がある場合は、そのクローンで `git switch develop` を実行し、`make build` から始めてください。
 
 ```sh
 git clone --branch develop https://github.com/version-1/amida.git
